@@ -18,7 +18,18 @@
 .practice-mode-badge { display:inline-flex; padding:.3rem .5rem; border-radius:999px; background:var(--fd-brand-soft); color:var(--fd-brand); font-size:.62rem; font-weight:850; letter-spacing:.07em; }
 .practice-mode h3 { margin:.75rem 0 .35rem; font-size:1rem; }
 .practice-mode p { margin:0; color:var(--fd-text-muted); font-size:.79rem; line-height:1.45; max-width:320px; }
-.practice-mode-action { position:absolute; left:1.1rem; bottom:1rem; color:var(--fd-brand); font-size:.75rem; font-weight:800; }
+.practice-mode-action { margin-top:auto; padding-top:.9rem; color:var(--fd-brand); font-size:.75rem; font-weight:800; }
+/* Card is a column so the action always sits below the text instead of on top of it. */
+.practice-mode { display:flex; flex-direction:column; align-items:flex-start; }
+.practice-mode p { max-width:none; }
+.practice-subject-card.is-empty { opacity:.6; }
+.practice-subject-card .practice-availability { font-size:.7rem; font-weight:800; color:var(--fd-text-subtle); }
+.practice-subject-card .practice-availability.has-questions { color:var(--fd-success); }
+.practice-status { display:inline-flex; padding:.15rem .5rem; border-radius:999px; font-size:.68rem; font-weight:800; }
+.practice-status.is-met { background:color-mix(in srgb, var(--fd-success) 14%, transparent); color:var(--fd-success); }
+.practice-status.is-close { background:color-mix(in srgb, var(--fd-info) 14%, transparent); color:var(--fd-info); }
+.practice-status.is-focus { background:color-mix(in srgb, var(--fd-warning) 16%, transparent); color:var(--fd-warning); }
+.practice-status.is-priority { background:color-mix(in srgb, var(--fd-danger) 14%, transparent); color:var(--fd-danger); }
 .practice-subject-card { display:flex; flex-direction:column; justify-content:space-between; min-height:132px; padding:1rem; border:1px solid var(--fd-border); border-radius:var(--fd-radius-lg); background:var(--fd-surface); color:var(--fd-text); text-align:left; cursor:pointer; box-shadow:0 4px 16px rgba(15,23,42,.035); transition:.18s ease; }
 .practice-subject-card:hover { transform:translateY(-1px); border-color:var(--fd-brand-light); }
 .practice-subject-card.active { border:2px solid var(--fd-brand); background:var(--fd-surface-soft); }
@@ -36,3 +47,21 @@
 @media (min-width:760px) { .practice-mode-grid { grid-template-columns:repeat(3,1fr); } .practice-subject-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:.75rem; } }
 @media (min-width:1060px) { .practice-subject-grid { grid-template-columns:repeat(3,1fr); } }
 @media (max-width:639px) { .practice-hero { border-radius:22px; } .practice-mode { min-height:145px; } .practice-footer { align-items:stretch; } .practice-primary { width:100%; } }
+/* Subject cards fill the row at every width (phones were shrink-wrapping them). */
+.practice-subject-grid { display:grid; grid-template-columns:1fr; gap:.75rem; }
+.practice-subject-card { width:100%; box-sizing:border-box; }
+@media (min-width:560px) { .practice-subject-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+@media (min-width:1100px) { .practice-subject-grid { grid-template-columns:repeat(3, minmax(0, 1fr)); } }
+/* The progress bar and its wrapper are <span>s inside a button: make them block so the 6px height applies. */
+.practice-subject-card > span { display:block; width:100%; }
+.practice-progress { display:block; }
+.practice-subject-meta { align-items:center; flex-wrap:wrap; }
+.fd-quiz-progress { display:grid; gap:.45rem; margin:0 0 1rem; }
+.fd-quiz-progress-label { color:var(--fd-text-muted); font-size:.8rem; font-weight:700; }
+.fd-quiz-progress-track { display:block; height:8px; border-radius:999px; background:var(--fd-track); overflow:hidden; }
+.fd-quiz-progress-track span { display:block; height:100%; border-radius:inherit; background:linear-gradient(90deg,var(--fd-brand-light),var(--fd-brand)); transition:width 200ms ease; }
+/* Subject switcher: wraps onto new lines so every subject stays visible (no cut-off tabs). */
+.fd-subject-tabs { display:flex; flex-wrap:wrap; gap:.5rem; margin-top:1rem; }
+.fd-subject-tab { display:inline-flex; align-items:center; min-height:38px; padding:.45rem .85rem; border-radius:999px; border:1px solid var(--fd-border); background:var(--fd-surface-soft); color:var(--fd-text-muted); font-size:.8rem; font-weight:700; text-decoration:none; max-width:100%; white-space:normal; line-height:1.2; }
+.fd-subject-tab:hover { border-color:var(--fd-brand); color:var(--fd-text); }
+.fd-subject-tab.is-active { background:var(--fd-brand); border-color:var(--fd-brand); color:var(--fd-on-brand); }

@@ -583,3 +583,44 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--fd-brand); wid
 @media (max-width: 640px) {
   .fd-theme-popover { position: fixed; left: 12px; right: 12px; top: 64px; width: auto; max-height: calc(100vh - 160px); overflow-y: auto; }
 }
+
+/* ---------- Space for the mobile bottom navigation ----------
+ * Below 960px the bottom tab bar is fixed over the page. Reserve its height at the end of
+ * the content so the last buttons (Save, Start, Submit) are never hidden behind it. */
+@media (max-width: 959px) {
+  .fd-app-shell #main-content { padding-bottom: calc(var(--fd-mobile-nav, 76px) + env(safe-area-inset-bottom, 0px) + 1.25rem); }
+}
+
+/* ---------- Profile photo editor card ---------- */
+.fd-media-card { padding: clamp(1rem, 3vw, 1.5rem) !important; }
+.fd-media-heading { flex-wrap: wrap; }
+.fd-media-grid { grid-template-columns: 1fr !important; }
+@media (min-width: 720px) {
+  .fd-media-grid { grid-template-columns: minmax(180px, .5fr) minmax(0, 1.5fr) !important; align-items: stretch; }
+  .fd-media-slot-wide { grid-column: auto !important; }
+}
+.fd-media-slot { height: 100%; box-sizing: border-box; }
+
+/* ---------- Profile edit ---------- */
+.fd-profile-edit-stack { display: grid; gap: 1.1rem; padding-bottom: 1rem; }
+.fd-add-subjects-toggle {
+  margin-top: .9rem; padding: .7rem 1rem; width: 100%;
+  border: 1px dashed var(--fd-border-strong); border-radius: var(--fd-radius-md);
+  background: transparent; color: var(--fd-brand); font-weight: 800; cursor: pointer;
+}
+.fd-add-subjects-toggle:hover { background: var(--fd-brand-soft); }
+.fd-subject-add-grid { display: grid; gap: .5rem; margin-top: .75rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); }
+.fd-subject-add {
+  display: flex; align-items: center; gap: .5rem; text-align: left;
+  padding: .65rem .8rem; border: 1px solid var(--fd-border); border-radius: var(--fd-radius-sm);
+  background: var(--fd-surface-soft); color: var(--fd-text); font-size: .85rem; font-weight: 650; cursor: pointer;
+}
+.fd-subject-add span { color: var(--fd-brand); font-weight: 800; }
+.fd-subject-add:hover { border-color: var(--fd-brand); }
+.fd-profile-edit-actions { margin-top: 0; }
+
+/* ---------- Subject chip rows (Study, Exams) ----------
+ * These used a sideways-scrolling row with no visible scrollbar, so subjects past the edge
+ * were cut off on phones and tablets. Wrap them instead so every subject is visible. */
+.fd-subject-switcher { flex-wrap: wrap !important; overflow: visible !important; }
+.fd-subject-switcher > * { flex: 0 1 auto; max-width: 100%; white-space: normal; text-align: left; }

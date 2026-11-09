@@ -1,49 +1,67 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import AppLoader from '@/components/AppLoader';
-import { FundzaBadge, FundzaButton, FundzaCard } from '@/components/Phase14Primitives';
 import ProfileMediaUploader from '@/components/ProfileMediaUploader';
+import { Badge, Button, FormError, PageHeader, Panel, SelectField, TextField } from '@/components/ui';
 import { supabase } from '@/lib/supabase';
 import type { Grade, School, SubjectCatalog } from '@/types';
+
+const PROVINCES = ['Eastern Cape', 'Free State', 'Gauteng', 'KwaZulu-Natal', 'Limpopo', 'Mpumalanga', 'North West', 'Northern Cape', 'Western Cape'];
+const MIN_SUBJECTS = 6;
+const UNLISTED = '__unlisted__';
+
+type SubjectRow = {
+  subject_id: string;
+  name: string;
+  is_compulsory: boolean;
+  current: number;
+  target: number;
+  selected: boolean;
+};
+
+const clampMark = (value: number) => Math.min(100, Math.max(0, Number.isFinite(value) ? Math.round(value) : 0));
 
 export default function EditProfilePage() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [authUser, setAuthUser] = useState<any>(null);
+  const [error, setError] = useState('');
   const [student, setStudent] = useState<any>(null);
   const [name, setName] = useState('');
   const [schools, setSchools] = useState<School[]>([]);
   const [grades, setGrades] = useState<Grade[]>([]);
-  const [selectedSchool, setSelectedSchool] = useState('');
+  const [schoolChoice, setSchoolChoice] = useState('');
+  const [unlistedSchoolName, setUnlistedSchoolName] = useState('');
+  const [province, setProvince] = useState('');
   const [selectedGrade, setSelectedGrade] = useState('');
   const [careerPathway, setCareerPathway] = useState('university');
   const [targetDegree, setTargetDegree] = useState('');
   const [targetUni, setTargetUni] = useState('');
-  const [studentSubjects, setStudentSubjects] = useState<any[]>([]);
+  const [subjects, setSubjects] = useState<SubjectRow[]>([]);
+  const [savedSubjectIds, setSavedSubjectIds] = useState<string[]>([]);
+  const [showAddSubjects, setShowAddSubjects] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState('');
   const [backgroundUrl, setBackgroundUrl] = useState('');
 
   const loadSubjects = async (gradeId: string, studentId?: string) => {
     const [{ data: catalog }, { data: saved }] = await Promise.all([
       supabase.from('subjects_catalog').select('*').eq('grade_id', gradeId).eq('curriculum', 'CAPS').order('is_compulsory', { ascending: false }).order('name'),
-      studentId ? supabase.from('student_subjects').select('subject_id, current_percentage, target_percentage, priority').eq('student_id', studentId) : Promise.resolve({ data: [] as any[] }),
+      studentId ? supabase.from('student_subjects').select('subject_id, current_percentage, target_percentage').eq('student_id', studentId) : Promise.resolve({ data: [] as any[] }),
     ]);
     const savedMap = new Map((saved || []).map((s: any) => [s.subject_id, s]));
-    setStudentSubjects((catalog || []).map((subject: SubjectCatalog) => {
-      const existing = savedMap.get(subject.id);
+    setSavedSubjectIds((saved || []).map((s: any) => s.subject_id));
+    setSubjects((catalog || []).map((subject: SubjectCatalog) => {
+      const existing: any = savedMap.get(subject.id);
       return {
         subject_id: subject.id,
         name: subject.name,
-        code: subject.code,
-        category: subject.category,
-        is_compulsory: subject.is_compulsory,
-        current: existing?.current_percentage ?? (subject.is_compulsory ? 50 : 50),
+        is_compulsory: Boolean(subject.is_compulsory),
+        current: existing?.current_percentage ?? 0,
         target: existing?.target_percentage ?? 60,
-        selected: Boolean(existing),
+        selected: Boolean(existing) || Boolean(subject.is_compulsory),
       };
     }));
   };
@@ -52,8 +70,8 @@ export default function EditProfilePage() {
     const { data: media } = await supabase.from('student_profile_media').select('avatar_path, background_path').eq('student_id', studentId).maybeSingle();
     if (!media) return;
     const paths = [media.avatar_path, media.background_path].filter(Boolean) as string[];
-    const signed = await Promise.all(paths.map(path => supabase.storage.from('student-identity').createSignedUrl(path, 3600)));
-    const urls = signed.map(result => result.data?.signedUrl || '');
+    const signed = await Promise.all(paths.map((path) => supabase.storage.from('student-identity').createSignedUrl(path, 3600)));
+    const urls = signed.map((result) => result.data?.signedUrl || '');
     if (media.avatar_path) setAvatarUrl(urls[paths.indexOf(media.avatar_path)] || '');
     if (media.background_path) setBackgroundUrl(urls[paths.indexOf(media.background_path)] || '');
   };
@@ -62,28 +80,29 @@ export default function EditProfilePage() {
     const load = async () => {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) { router.push('/login'); return; }
-      setAuthUser(session.user);
       const [{ data: currentStudent, error: studentError }, { data: schoolsData }, { data: gradesData }] = await Promise.all([
         supabase.from('students').select('*').eq('auth_user_id', session.user.id).maybeSingle(),
-        supabase.from('schools').select('*').order('name'),
+        supabase.from('schools').select('id, name, district, emis_number, province').order('name'),
         supabase.from('grades').select('*').order('grade_number'),
       ]);
       if (studentError) throw studentError;
       if (!currentStudent) { router.push('/setup'); return; }
       setStudent(currentStudent);
       setName(currentStudent.full_name || '');
-      setSelectedSchool(currentStudent.school_id || '');
+      setSchoolChoice(currentStudent.school_id || (currentStudent.unlisted_school_name ? UNLISTED : ''));
+      setUnlistedSchoolName(currentStudent.unlisted_school_name || '');
+      setProvince(currentStudent.school_province || '');
       setSelectedGrade(currentStudent.grade_id || '');
       setCareerPathway(currentStudent.career_pathway || 'university');
       setTargetDegree(currentStudent.target_degree || '');
       setTargetUni(currentStudent.target_university || '');
-      setSchools(schoolsData || []);
+      setSchools((schoolsData as unknown as School[]) || []);
       setGrades(gradesData || []);
       if (currentStudent.grade_id) await loadSubjects(currentStudent.grade_id, currentStudent.id);
       await loadMedia(currentStudent.id);
       setLoading(false);
     };
-    load().catch(error => { console.error(error); setLoading(false); });
+    load().catch((loadError) => { console.error(loadError); setError('We could not load your profile. Please refresh the page.'); setLoading(false); });
   }, [router]);
 
   const changeGrade = async (gradeId: string) => {
@@ -91,64 +110,168 @@ export default function EditProfilePage() {
     await loadSubjects(gradeId, student?.id);
   };
 
-  const toggleSubject = (idx: number) => setStudentSubjects(prev => prev.map((subject, index) => index === idx ? { ...subject, selected: !subject.selected } : subject));
-  const updateMark = (idx: number, field: 'current' | 'target', value: number) => setStudentSubjects(prev => prev.map((subject, index) => index === idx ? { ...subject, [field]: Math.min(100, Math.max(0, value)) } : subject));
+  const updateSubject = (subjectId: string, changes: Partial<SubjectRow>) => {
+    setError('');
+    setSubjects((prev) => prev.map((subject) => (subject.subject_id === subjectId ? { ...subject, ...changes } : subject)));
+  };
+
+  const chosen = useMemo(() => subjects.filter((s) => s.selected), [subjects]);
+  const available = useMemo(() => subjects.filter((s) => !s.selected), [subjects]);
+
+  const validate = () => {
+    if (!name.trim()) return 'Enter your full name.';
+    if (!selectedGrade) return 'Choose your grade.';
+    if (schoolChoice === UNLISTED) {
+      if (unlistedSchoolName.trim().length < 3) return 'Type the name of your school.';
+      if (!province) return "Choose your school's province.";
+    }
+    if (chosen.length < MIN_SUBJECTS) return `Select at least ${MIN_SUBJECTS} subjects. Currently selected: ${chosen.length}.`;
+    return '';
+  };
 
   const handleSave = async () => {
-    const selected = studentSubjects.filter(subject => subject.selected);
-    if (!name.trim() || !selectedGrade || selected.length < 6) {
-      alert(`Please provide your name and grade, and select at least 6 subjects. Currently selected: ${selected.length}`);
-      return;
-    }
+    const problem = validate();
+    if (problem) { setError(problem); return; }
     setSaving(true);
+    setError('');
     try {
-      const { data: updatedStudent, error: studentError } = await supabase.from('students').update({ full_name: name.trim(), school_id: selectedSchool || null, grade_id: selectedGrade, career_pathway: careerPathway, target_degree: targetDegree || null, target_university: targetUni || null, profile_completed: true, updated_at: new Date().toISOString() }).eq('id', student.id).eq('auth_user_id', authUser.id).select().single();
-      if (studentError || !updatedStudent) throw studentError || new Error('Failed to save profile');
-      const { error: deleteError } = await supabase.from('student_subjects').delete().eq('student_id', student.id);
-      if (deleteError) throw deleteError;
-      const { error: subjectError } = await supabase.from('student_subjects').insert(selected.map(subject => ({ student_id: student.id, subject_id: subject.subject_id, current_percentage: subject.current, target_percentage: subject.target, priority: subject.current < 50 ? 'critical' : subject.current < 60 ? 'high' : 'medium' })));
-      if (subjectError) throw subjectError;
-      localStorage.setItem('fundza_student', JSON.stringify(updatedStudent));
-      localStorage.setItem('fundza_student_id', updatedStudent.id);
+      const listed = schoolChoice && schoolChoice !== UNLISTED;
+      const gradeNumber = grades.find((g) => g.id === selectedGrade)?.grade_number ?? null;
+      const { data: updated, error: studentError } = await supabase.from('students').update({
+        full_name: name.trim(),
+        school_id: listed ? schoolChoice : null,
+        unlisted_school_name: schoolChoice === UNLISTED ? unlistedSchoolName.trim() : null,
+        school_province: province || null,
+        grade_id: selectedGrade,
+        grade: gradeNumber,
+        career_pathway: careerPathway,
+        target_degree: targetDegree.trim() || null,
+        target_university: targetUni.trim() || null,
+        profile_completed: true,
+        updated_at: new Date().toISOString(),
+      }).eq('id', student.id).select().single();
+      if (studentError || !updated) throw studentError || new Error('Failed to save profile');
+
+      // Save chosen subjects first, then remove deselected ones, so a failure never wipes the learner's subjects.
+      const rows = chosen.map((s) => ({
+        student_id: student.id,
+        subject_id: s.subject_id,
+        current_percentage: clampMark(s.current),
+        target_percentage: clampMark(s.target),
+        priority: s.current < 50 ? 'critical' : s.current < 60 ? 'high' : 'medium',
+      }));
+      const { error: upsertError } = await supabase.from('student_subjects').upsert(rows, { onConflict: 'student_id,subject_id' });
+      if (upsertError) throw upsertError;
+      const removed = savedSubjectIds.filter((id) => !chosen.some((s) => s.subject_id === id));
+      if (removed.length) {
+        const { error: deleteError } = await supabase.from('student_subjects').delete().eq('student_id', student.id).in('subject_id', removed);
+        if (deleteError) throw deleteError;
+      }
+
+      localStorage.setItem('fundza_student', JSON.stringify(updated));
+      localStorage.setItem('fundza_student_id', updated.id);
       router.push('/profile');
-    } catch (error: any) {
-      console.error(error);
-      alert('Could not save profile: ' + (error.message || 'Unknown error'));
+    } catch (saveError: any) {
+      console.error(saveError);
+      setError(`We couldn't save your profile. Please try again. (${saveError?.message || 'unknown error'})`);
     } finally {
       setSaving(false);
     }
   };
 
   if (loading) return <AppLoader message="Loading profile editor..." />;
+  if (!student) return <div className="fd-shell-content"><FormError>{error || 'We could not load your profile.'}</FormError></div>;
 
   return (
-    <main className="fd-learning-page">
-      <header className="fd-page-hero"><div className="fd-page-hero-copy"><p className="fd-kicker">PROFILE SETTINGS</p><h1 className="fd-page-title">Make your Fundza space yours.</h1><p className="fd-page-subtitle">Update your learner details, subjects and the imagery used around your profile. Image changes are previewed and cropped before upload.</p></div><FundzaButton href="/profile" variant="secondary">Back to profile</FundzaButton></header>
+    <div className="fd-shell-content fd-profile-edit">
+      <PageHeader
+        eyebrow="Profile settings"
+        title="Edit your profile"
+        description="Your details, school and subjects shape your study plan, practice and exam countdowns."
+        actions={<Button href="/profile" variant="secondary">Back to profile</Button>}
+      />
 
-      <div className="fd-learning-stack">
+      <div className="fd-profile-edit-stack">
         <ProfileMediaUploader studentId={student.id} initialAvatarUrl={avatarUrl} initialBackgroundUrl={backgroundUrl} />
 
-        <FundzaCard className="fd-panel">
-          <div className="fd-panel-heading"><div><p className="fd-kicker">LEARNER DETAILS</p><h2>Personal details</h2><p>These details drive your Study, Exams and Progress context.</p></div><FundzaBadge tone="brand">Account</FundzaBadge></div>
-          <div className="fd-form-grid">
-            <label className="fd-form-field"><span>Full name</span><input value={name} onChange={event => setName(event.target.value)} /></label>
-            <label className="fd-form-field"><span>School</span><select value={selectedSchool} onChange={event => setSelectedSchool(event.target.value)}><option value="">Not selected</option>{schools.map(school => <option key={school.id} value={school.id}>{school.name}</option>)}</select></label>
-            <label className="fd-form-field"><span>Grade</span><select value={selectedGrade} onChange={event => void changeGrade(event.target.value)}>{grades.map(grade => <option key={grade.id} value={grade.id}>Grade {grade.grade_number}</option>)}</select></label>
-            <label className="fd-form-field"><span>Career pathway</span><select value={careerPathway} onChange={event => setCareerPathway(event.target.value)}><option value="university">University</option><option value="college">College / TVET</option><option value="both">Both</option><option value="next_grade">Next grade</option></select></label>
-            <label className="fd-form-field"><span>Target degree / course</span><input value={targetDegree} onChange={event => setTargetDegree(event.target.value)} /></label>
-            <label className="fd-form-field"><span>Target institution</span><input value={targetUni} onChange={event => setTargetUni(event.target.value)} /></label>
+        <Panel eyebrow="Learner details" title="About you" action={<Badge tone="brand">Account</Badge>}>
+          <div className="fd-form-two">
+            <TextField id="edit-name" label="Full name" required value={name} onChange={(e) => { setName(e.target.value); setError(''); }} autoComplete="name" />
+            <SelectField id="edit-grade" label="Grade" required value={selectedGrade} onChange={(e) => void changeGrade(e.target.value)}>
+              <option value="">Choose grade</option>
+              {grades.map((grade) => <option key={grade.id} value={grade.id}>Grade {grade.grade_number}</option>)}
+            </SelectField>
+            <SelectField id="edit-school" label="School" value={schoolChoice} onChange={(e) => {
+              const value = e.target.value;
+              setSchoolChoice(value);
+              const record = schools.find((s) => s.id === value) as (School & { province?: string }) | undefined;
+              if (record?.province && PROVINCES.includes(record.province)) setProvince(record.province);
+              setError('');
+            }} hint={schools.length ? undefined : 'The school list is still being loaded into Fundza. Choose "My school isn’t listed" for now.'}>
+              <option value="">Not selected</option>
+              {schools.map((school) => <option key={school.id} value={school.id}>{school.name}</option>)}
+              <option value={UNLISTED}>My school isn&apos;t listed</option>
+            </SelectField>
+            <SelectField id="edit-province" label="Province" required={schoolChoice === UNLISTED} value={province} onChange={(e) => { setProvince(e.target.value); setError(''); }}>
+              <option value="">Choose province</option>
+              {PROVINCES.map((p) => <option key={p} value={p}>{p}</option>)}
+            </SelectField>
+            {schoolChoice === UNLISTED && (
+              <TextField id="edit-unlisted-school" label="School name" required maxLength={160} value={unlistedSchoolName} onChange={(e) => { setUnlistedSchoolName(e.target.value); setError(''); }} placeholder="e.g. Mbombela High School" hint="We'll match it to the official school list later." />
+            )}
           </div>
-        </FundzaCard>
+        </Panel>
 
-        <FundzaCard className="fd-panel">
-          <div className="fd-panel-heading"><div><p className="fd-kicker">SUBJECT PROFILE</p><h2>Your subjects</h2><p>Selected subjects feed the academic views throughout Fundza.</p></div><FundzaBadge tone="brand">{studentSubjects.filter(subject => subject.selected).length} selected</FundzaBadge></div>
-          <div className="fd-subject-progress-grid">
-            {studentSubjects.map((subject, idx) => <article key={subject.subject_id} className="fd-subject-progress" style={{ opacity: subject.selected ? 1 : .62 }}><label style={{ display: 'flex', alignItems: 'center', gap: '.55rem' }}><input type="checkbox" checked={subject.selected} disabled={subject.is_compulsory} onChange={() => toggleSubject(idx)} /><span className="fd-subject-progress-name">{subject.name}</span>{subject.is_compulsory ? <FundzaBadge tone="warning">Compulsory</FundzaBadge> : null}</label>{subject.selected ? <div className="fd-form-grid" style={{ marginTop: '.65rem', gridTemplateColumns: '1fr 1fr' }}><label className="fd-form-field"><span>Current %</span><input type="number" min="0" max="100" value={subject.current} onChange={event => updateMark(idx, 'current', Number(event.target.value))} /></label><label className="fd-form-field"><span>Target %</span><input type="number" min="0" max="100" value={subject.target} onChange={event => updateMark(idx, 'target', Number(event.target.value))} /></label></div> : null}</article>)}
+        <Panel eyebrow="Your goal" title="Where you're heading">
+          <div className="fd-form-two">
+            <SelectField id="edit-pathway" label="Aiming for" value={careerPathway} onChange={(e) => setCareerPathway(e.target.value)}>
+              <option value="university">University (Bachelor&apos;s degree)</option>
+              <option value="college">College / TVET (Diploma or Certificate)</option>
+              <option value="both">Keep both options open</option>
+              <option value="next_grade">Pass to the next grade</option>
+            </SelectField>
+            <TextField id="edit-degree" label="Target degree or course" value={targetDegree} onChange={(e) => setTargetDegree(e.target.value)} placeholder="Optional" />
+            <TextField id="edit-uni" label="Target institution" value={targetUni} onChange={(e) => setTargetUni(e.target.value)} placeholder="Optional" />
           </div>
-        </FundzaCard>
+        </Panel>
 
-        <div className="fd-action-row"><FundzaButton onClick={handleSave} disabled={saving}>{saving ? 'Saving…' : 'Save profile'}</FundzaButton><Link href="/profile" className="fd-button fd-button-ghost">Cancel</Link></div>
+        <Panel eyebrow="Subjects" title="Your subjects and marks" action={<Badge tone={chosen.length >= MIN_SUBJECTS ? 'success' : 'warning'}>{chosen.length} selected</Badge>}>
+          <p className="fd-field-hint" style={{ marginTop: 0 }}>Enter your latest mark and the mark you&apos;re aiming for. Choose at least {MIN_SUBJECTS} subjects.</p>
+          <div className="fd-mark-head" aria-hidden="true"><span>Subject</span><span>Now %</span><span>Goal %</span></div>
+          <div className="fd-subject-pick-list">
+            {chosen.map((subject) => (
+              <div key={subject.subject_id} className="fd-subject-pick is-selected">
+                <label>
+                  <input type="checkbox" checked disabled={subject.is_compulsory} onChange={() => updateSubject(subject.subject_id, { selected: false })} aria-label={`Remove ${subject.name}`} />
+                  <span>{subject.name}{subject.is_compulsory ? <small> · compulsory</small> : null}</span>
+                </label>
+                <input type="number" inputMode="numeric" min={0} max={100} aria-label={`${subject.name} current mark`} value={subject.current} onChange={(e) => updateSubject(subject.subject_id, { current: clampMark(Number(e.target.value)) })} />
+                <input type="number" inputMode="numeric" min={0} max={100} aria-label={`${subject.name} goal mark`} value={subject.target} onChange={(e) => updateSubject(subject.subject_id, { target: clampMark(Number(e.target.value)) })} />
+              </div>
+            ))}
+          </div>
+
+          <button type="button" className="fd-add-subjects-toggle" aria-expanded={showAddSubjects} onClick={() => setShowAddSubjects((open) => !open)}>
+            {showAddSubjects ? 'Hide other subjects' : `Add a subject (${available.length} more)`}
+          </button>
+          {showAddSubjects && (
+            <div className="fd-subject-add-grid">
+              {available.map((subject) => (
+                <button key={subject.subject_id} type="button" className="fd-subject-add" onClick={() => updateSubject(subject.subject_id, { selected: true })}>
+                  <span aria-hidden="true">+</span> {subject.name}
+                </button>
+              ))}
+            </div>
+          )}
+        </Panel>
+
+        {error && <FormError>{error}</FormError>}
+
+        <div className="fd-form-actions fd-profile-edit-actions">
+          <Button onClick={handleSave} disabled={saving}>{saving ? 'Saving…' : 'Save profile'}</Button>
+          <Link href="/profile" className="fd-button fd-button-ghost">Cancel</Link>
+        </div>
       </div>
-    </main>
+    </div>
   );
 }
