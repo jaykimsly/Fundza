@@ -1,10 +1,134 @@
-<!-- Used for both the sign-in (magic link) and new-account (confirmation) emails.
-     Fundza's login screen asks for the 6-digit code, so the code must be shown. -->
-<div style="font-family: -apple-system, Segoe UI, Roboto, Arial, sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; color: #0f172a;">
-  <p style="font-weight: 700; font-size: 18px; margin: 0 0 16px;">Fundza</p>
-  <p style="margin: 0 0 8px;">Your Fundza code is:</p>
-  <p style="font-size: 32px; font-weight: 700; letter-spacing: 6px; margin: 0 0 16px;">{{ .Token }}</p>
-  <p style="margin: 0 0 16px; color: #475569;">Type this code on the Fundza screen. It expires shortly and can only be used once.</p>
-  <p style="margin: 0 0 24px; color: #475569;">Or <a href="{{ .ConfirmationURL }}">tap here to sign in</a> on this device.</p>
-  <p style="margin: 0; color: #94a3b8; font-size: 12px;">If you didn't ask for this, you can ignore this email.</p>
-</div>
+<!DOCTYPE html>
+<!--
+  Fundza sign-in / sign-up email (magic link + confirmation templates).
+  Classroom theme: lavender canvas, white card, Fundza purple, Plus Jakarta Sans.
+  Email-safe: table layout, inline styles, solid fallbacks behind gradients.
+  The login screen asks for the 6-digit code, so {{ .Token }} must stay visible.
+-->
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="x-apple-disable-message-reformatting">
+  <meta name="color-scheme" content="light">
+  <meta name="supported-color-schemes" content="light">
+  <title>Your Fundza code</title>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" rel="stylesheet">
+  <style>
+    body { margin: 0; padding: 0; background: #f4f2fd; }
+    a { color: #6c4ef2; }
+    @media (max-width: 520px) {
+      .fz-card-pad { padding: 28px 22px !important; }
+      .fz-code { font-size: 34px !important; letter-spacing: 8px !important; }
+      .fz-hero-pad { padding: 26px 22px !important; }
+    }
+  </style>
+</head>
+<body style="margin:0; padding:0; background:#f4f2fd; font-family:'Plus Jakarta Sans', -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; color:#1c1733;">
+
+  <!-- Inbox preview text -->
+  <div style="display:none; max-height:0; overflow:hidden; opacity:0; mso-hide:all;">
+    Your Fundza code is {{ .Token }}. It works once and expires soon.
+  </div>
+
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f4f2fd" style="background:#f4f2fd;">
+    <tr>
+      <td align="center" style="padding:32px 16px;">
+
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px;">
+
+          <!-- Brand -->
+          <tr>
+            <td align="center" style="padding:0 0 20px;">
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td width="40" height="40" align="center" valign="middle" bgcolor="#6c4ef2" style="width:40px; height:40px; border-radius:12px; background:#6c4ef2; background-image:linear-gradient(135deg,#8f76ff,#6c4ef2); color:#ffffff; font-size:20px; font-weight:800; line-height:40px;">F</td>
+                  <td style="padding-left:10px; font-size:20px; font-weight:800; letter-spacing:-0.4px; color:#1c1733;">Fundza</td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Card -->
+          <tr>
+            <td bgcolor="#ffffff" style="background:#ffffff; border:1px solid #ebe7f8; border-radius:24px; overflow:hidden; box-shadow:0 14px 34px rgba(76,52,180,0.10);">
+
+              <!-- Hero -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td class="fz-hero-pad" bgcolor="#6c4ef2" style="padding:30px 32px; background:#6c4ef2; background-image:radial-gradient(300px 200px at 100% 0%, rgba(255,255,255,0.22), transparent 65%), linear-gradient(140deg,#7b5cff,#5a3be0); border-radius:24px 24px 0 0; color:#ffffff;">
+                    <p style="margin:0 0 10px; font-size:11px; font-weight:800; letter-spacing:1.6px; text-transform:uppercase; color:#e7e0ff;">Your study space is waiting</p>
+                    <h1 style="margin:0; font-size:26px; line-height:1.2; font-weight:800; letter-spacing:-0.5px; color:#ffffff;">Here&rsquo;s your sign-in code</h1>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- Body -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td class="fz-card-pad" style="padding:32px;">
+                    <p style="margin:0 0 20px; font-size:15px; line-height:1.6; color:#5f5a77;">
+                      Type this code on the Fundza screen to sign in or finish creating your account.
+                    </p>
+
+                    <!-- Code -->
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                      <tr>
+                        <td align="center" bgcolor="#f2eeff" style="padding:22px 12px; background:#f2eeff; border:1px dashed #d3c7ff; border-radius:18px;">
+                          <p style="margin:0 0 6px; font-size:11px; font-weight:800; letter-spacing:1.6px; text-transform:uppercase; color:#6c4ef2;">Your 6-digit code</p>
+                          <p class="fz-code" style="margin:0; font-family:'Plus Jakarta Sans', 'SF Mono', Menlo, Consolas, monospace; font-size:40px; line-height:1.15; font-weight:800; letter-spacing:12px; color:#1c1733;">{{ .Token }}</p>
+                        </td>
+                      </tr>
+                    </table>
+
+                    <!-- Expiry note -->
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:14px;">
+                      <tr>
+                        <td style="font-size:13px; line-height:1.5; color:#8b86a3; text-align:center;">
+                          &#9201;&nbsp; Works once and expires soon. Never share it with anyone.
+                        </td>
+                      </tr>
+                    </table>
+
+                    <!-- Divider -->
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:26px 0 22px;">
+                      <tr>
+                        <td style="border-top:1px solid #ebe7f8; font-size:0; line-height:0;">&nbsp;</td>
+                      </tr>
+                    </table>
+
+                    <p style="margin:0 0 14px; font-size:14px; line-height:1.6; color:#5f5a77; text-align:center;">On the device you signed in from? Skip the code:</p>
+
+                    <!-- Button -->
+                    <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center">
+                      <tr>
+                        <td align="center" bgcolor="#6c4ef2" style="border-radius:14px; background:#6c4ef2; background-image:linear-gradient(135deg,#8f76ff,#6c4ef2);">
+                          <a href="{{ .ConfirmationURL }}" target="_blank" style="display:inline-block; padding:14px 28px; font-size:15px; font-weight:800; color:#ffffff; text-decoration:none; border-radius:14px;">Sign in to Fundza &rarr;</a>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+              </table>
+
+            </td>
+          </tr>
+
+          <!-- Footer -->
+          <tr>
+            <td align="center" style="padding:22px 12px 0;">
+              <p style="margin:0 0 6px; font-size:12px; line-height:1.6; color:#8b86a3;">
+                Didn&rsquo;t ask for this? You can safely ignore this email &mdash; nobody can sign in without the code.
+              </p>
+              <p style="margin:0; font-size:12px; line-height:1.6; color:#b0abc4;">
+                Fundza &middot; Study smarter. Aim higher. &middot; Made for South African learners
+              </p>
+            </td>
+          </tr>
+
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
