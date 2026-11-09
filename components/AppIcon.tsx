@@ -22,7 +22,8 @@ export type IconName =
   | 'calendar'
   | 'bolt'
   | 'target'
-  | 'trophy';
+  | 'trophy'
+  | 'bell';
 
 export default function AppIcon({
   name,
@@ -234,6 +235,14 @@ export default function AppIcon({
         <svg {...common}>
           <path d="M8 4h8v5a4 4 0 0 1-8 0z" />
           <path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 21h7M9.5 17h5" />
+        </svg>
+      );
+
+    case 'bell':
+      return (
+        <svg {...common}>
+          <path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z" />
+          <path d="M10 20a2 2 0 0 0 4 0" />
         </svg>
       );
 

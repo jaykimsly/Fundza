@@ -624,3 +624,16 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--fd-brand); wid
  * were cut off on phones and tablets. Wrap them instead so every subject is visible. */
 .fd-subject-switcher { flex-wrap: wrap !important; overflow: visible !important; }
 .fd-subject-switcher > * { flex: 0 1 auto; max-width: 100%; white-space: normal; text-align: left; }
+
+/* ---------- Alerts ---------- */
+.fd-bell { position: relative; }
+.fd-bell-count { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 999px; background: var(--fd-danger); color: #fff; font-size: .65rem; font-weight: 800; line-height: 18px; text-align: center; }
+.fd-alerts-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: .6rem; }
+.fd-link-button { border: 0; background: none; color: var(--fd-brand); font-weight: 700; font-size: .78rem; cursor: pointer; }
+.fd-alert-list { display: grid; gap: .5rem; margin: 0; padding: 0; list-style: none; }
+.fd-alert { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .65rem; padding: .7rem; border-radius: var(--fd-radius-md); background: var(--fd-surface-muted); }
+.fd-alert.is-unread { background: var(--fd-brand-soft); box-shadow: inset 3px 0 0 var(--fd-brand); }
+.fd-alert strong { display: block; font-size: .85rem; color: var(--fd-text); }
+.fd-alert a { text-decoration: none; }
+.fd-alert small { display: block; margin-top: .15rem; color: var(--fd-text-muted); font-size: .76rem; line-height: 1.4; }
+.fd-alert-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--fd-radius-sm); background: var(--fd-surface); color: var(--fd-brand); }

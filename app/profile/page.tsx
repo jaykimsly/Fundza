@@ -9,6 +9,7 @@ import { loadQuestStats, type QuestStats } from '@/lib/quest-data';
 import { LEGAL_DOCUMENTS } from '@/lib/legal';
 import AppIcon from '@/components/AppIcon';
 import AppLoader from '@/components/AppLoader';
+import RewritesPanel from '@/components/RewritesPanel';
 import { Avatar, Badge, Button, Panel, ProgressBar, StatTile, ThemePicker } from '@/components/ui';
 
 
@@ -157,6 +158,8 @@ export default function ProfilePage() {
           <p className="fd-muted-text">{student.target_university ? `Aiming for ${student.target_university}.` : 'Add the programme and institution you are aiming for so Fundza can keep it in view.'}</p>
           <Button href="/profile/edit" variant="secondary" size="sm">Update goal</Button>
         </Panel>
+
+        {grade === 12 && <RewritesPanel />}
 
         <Panel eyebrow="Account" title="Access and privacy">
           <div className="fd-account-rows">

@@ -8,6 +8,7 @@ import AppLoader from '@/components/AppLoader';
 import AppIcon from '@/components/AppIcon';
 import ServiceStatusDot from '@/components/ServiceStatusDot';
 import ThemeMenu from '@/components/ThemeMenu';
+import AlertsMenu from '@/components/AlertsMenu';
 import { applyTheme, isThemeId, readAppliedTheme } from '@/lib/themes';
 import { currentTerm, nextTerm } from '@/lib/school-calendar';
 
@@ -140,13 +141,13 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </aside>
 
-      <header className="fd-mobile-header"><Link href="/" className="fd-shell-brand" aria-label="Fundza home"><span className="fd-shell-logo" aria-hidden="true">F</span><span>Fundza</span></Link><div style={{ display: 'flex', alignItems: 'center', gap: '.6rem' }}><ServiceStatusDot /><ThemeMenu /><Link href="/profile" className="fd-shell-profile" aria-label="Open profile"><AppIcon name="user" size={17} /></Link></div></header>
+      <header className="fd-mobile-header"><Link href="/" className="fd-shell-brand" aria-label="Fundza home"><span className="fd-shell-logo" aria-hidden="true">F</span><span>Fundza</span></Link><div style={{ display: 'flex', alignItems: 'center', gap: '.6rem' }}><ServiceStatusDot /><AlertsMenu /><ThemeMenu /><Link href="/profile" className="fd-shell-profile" aria-label="Open profile"><AppIcon name="user" size={17} /></Link></div></header>
 
       <div className="fd-main-frame">
         <div className="fd-topbar">
           <div className="fd-topbar-date"><strong>{todayLabel}</strong>{termLabel}</div>
           <div className="fd-topbar-actions">
-            <ThemeMenu />
+            <AlertsMenu /><ThemeMenu />
             <Link href="/profile" className="fd-topbar-avatar" aria-label="Open profile"><AppIcon name="user" size={18} /></Link>
           </div>
         </div>
