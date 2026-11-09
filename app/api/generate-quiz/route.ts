@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { generateJson, isGeminiConfigured, quizSchema } from '@/lib/ai';
+import { generateJson, isAnyAiConfigured, quizSchema } from '@/lib/ai';
 import { retrieveKnowledge } from '@/lib/knowledge';
 import { getSupabaseServer } from '@/lib/supabase-server';
 
@@ -15,7 +15,7 @@ export async function POST(request: NextRequest) {
     const supabase = await getSupabaseServer();
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return apiError('Sign in to generate practice questions.', 'AUTH_REQUIRED', 401);
-    if (!isGeminiConfigured()) return apiError('The Gemini AI tutor is not configured yet.', 'NO_API_KEY', 503);
+    if (!isAnyAiConfigured()) return apiError('The AI tutor is not set up yet.', 'NO_API_KEY', 503);
 
     let body: unknown;
     try { body = await request.json(); } catch { return apiError('The request could not be read.', 'INVALID_REQUEST', 400); }
@@ -40,7 +40,7 @@ export async function POST(request: NextRequest) {
     console.error('Quiz generation error:', err);
     const raw = String(err?.message || '').toLowerCase();
     const code = raw.includes('timeout') || raw.includes('timed out') || raw.includes('deadline') || err?.code === 'AI_TIMEOUT' ? 'AI_TIMEOUT' : raw.includes('quota') || raw.includes('rate') || raw.includes('429') ? 'AI_RATE_LIMIT' : raw.includes('api key') || raw.includes('unauthorized') || raw.includes('401') || raw.includes('403') ? 'AI_AUTH_ERROR' : 'MODEL_ERROR';
-    const message = code === 'AI_TIMEOUT' ? 'The AI tutor took too long to respond.' : code === 'AI_RATE_LIMIT' ? 'The AI tutor is busy right now. Please try again shortly.' : code === 'AI_AUTH_ERROR' ? 'The AI tutor could not authenticate with Gemini.' : 'The AI tutor could not create a reliable quiz this time.';
+    const message = code === 'AI_TIMEOUT' ? 'The AI tutor took too long to respond.' : code === 'AI_RATE_LIMIT' ? 'The AI tutor is busy right now. Please try again shortly.' : code === 'AI_AUTH_ERROR' ? 'The AI tutor could not connect right now. Please try again later.' : 'The AI tutor could not create a reliable quiz this time.';
     return apiError(message, code, code === 'AI_RATE_LIMIT' || code === 'AI_TIMEOUT' ? 503 : 500);
   }
 }

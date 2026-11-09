@@ -1,7 +1,7 @@
-import { generateJson, quizSchema, reportSchema } from '@/lib/ai';
+import { generateJson, isAnyAiConfigured, quizSchema, reportSchema } from '@/lib/ai';
 
 export function isLlmConfigured() {
-  return Boolean(process.env.GEMINI_API_KEY && !process.env.GEMINI_API_KEY.includes('your-gemini'));
+  return isAnyAiConfigured();
 }
 
 export async function analyzeDocumentWithAI(content: string, fileType: string = 'report') {

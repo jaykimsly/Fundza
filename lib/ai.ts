@@ -1,7 +1,7 @@
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
+import { chainProviderNames, configuredChainProviders, runOnFreeChain } from '@/lib/ai-chain';
 
 const gatewayApiKey = process.env.AI_GATEWAY_API_KEY || '';
-const gatewayBaseUrl = (process.env.AI_GATEWAY_BASE_URL || 'https://ai-gateway.vercel.sh/v1').replace(/\/$/, '');
 const geminiApiKey = process.env.GEMINI_API_KEY || '';
 
 export const AI_MODEL = process.env.AI_MODEL || 'minimax/minimax-m3-free';
@@ -13,10 +13,6 @@ export const GEMINI_EMBEDDING_MODEL = process.env.GEMINI_EMBEDDING_MODEL || 'gem
 const GEMINI_REQUEST_TIMEOUT_MS = 60000;
 const GEMINI_HEALTH_TTL_MS = 30000;
 
-type GatewayMessageContent = string | Array<{ type: 'text' | 'image_url'; text?: string; image_url?: { url: string } }>;
-type GatewayMessage = { role: 'system' | 'user' | 'assistant'; content: GatewayMessageContent };
-type GatewayPayload = { error?: { message?: unknown }; choices?: Array<{ message?: { content?: unknown } }> };
-type GatewayError = Error & { status?: number };
 
 type GeminiAvailability = {
   status: 'available' | 'degraded' | 'offline';
@@ -89,26 +85,6 @@ function shouldFallbackModel(error: unknown) {
   return raw.includes('400') || raw.includes('404') || raw.includes('429') || raw.includes('500') || raw.includes('502') || raw.includes('503') || raw.includes('504') || raw.includes('unavailable') || raw.includes('high demand') || raw.includes('overloaded') || raw.includes('rate limit') || raw.includes('timeout') || raw.includes('deadline');
 }
 
-async function gatewayChat(messages: GatewayMessage[], model: string, options: { json?: boolean; maxOutputTokens?: number } = {}) {
-  if (!isAiGatewayConfigured()) throw new Error('AI_GATEWAY_API_KEY is not configured');
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), GEMINI_REQUEST_TIMEOUT_MS);
-  try {
-    const response = await fetch(`${gatewayBaseUrl}/chat/completions`, { method: 'POST', headers: { Authorization: `Bearer ${gatewayApiKey}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ model, messages, max_tokens: options.maxOutputTokens ?? 8192, ...(options.json ? { response_format: { type: 'json_object' } } : {}) }), cache: 'no-store', signal: controller.signal });
-    const raw = await response.text();
-    let payload: GatewayPayload | null = null;
-    try { const parsed: unknown = raw ? JSON.parse(raw) : null; if (isRecord(parsed)) payload = parsed as GatewayPayload; } catch { payload = null; }
-    if (!response.ok) { const errorMessage = payload?.error?.message; const message = typeof errorMessage === 'string' ? errorMessage : raw || `AI Gateway request failed with ${response.status}`; const error: GatewayError = new Error(message); error.status = response.status; throw error; }
-    const text = payload?.choices?.[0]?.message?.content;
-    if (typeof text !== 'string' || !text.trim()) throw new Error('AI Gateway returned an empty response');
-    return text;
-  } finally { clearTimeout(timeout); }
-}
-
-async function withGatewayFallback<T>(operation: (model: string) => Promise<T>, allowFallback = true): Promise<T> {
-  try { return await operation(AI_MODEL); } catch (error) { if (!allowFallback || AI_MODEL === AI_FALLBACK_MODEL || !shouldFallbackModel(error)) throw error; console.warn(`AI Gateway model ${AI_MODEL} unavailable; retrying with ${AI_FALLBACK_MODEL}.`); return operation(AI_FALLBACK_MODEL); }
-}
-
 async function withGeminiFallback<T>(operation: (model: string) => Promise<T>): Promise<T> {
   try { return await operation(GEMINI_MODEL); } catch (error) { if (GEMINI_MODEL === GEMINI_FALLBACK_MODEL || !shouldFallbackModel(error)) throw error; console.warn(`Gemini model ${GEMINI_MODEL} unavailable; retrying with ${GEMINI_FALLBACK_MODEL}.`); return operation(GEMINI_FALLBACK_MODEL); }
 }
@@ -131,12 +107,35 @@ async function generateGeminiJsonInternal<T>(input: string, schema: Record<strin
   });
 }
 
+/** True when at least one AI provider (Gemini or a free chain provider) has a key. */
+export function isAnyAiConfigured() { return isGeminiConfigured() || configuredChainProviders().length > 0; }
+
+/** Names of the configured providers, in the order they are tried. */
+export function aiProviderOrder() { return [...(isGeminiConfigured() ? ['Google Gemini'] : []), ...chainProviderNames()]; }
+
+/**
+ * Structured JSON generation for content without learner personal data (practice questions,
+ * tutor answers, explanations). Tries Gemini first, then each free provider in lib/ai-chain.ts.
+ */
 export async function generateJson<T>(input: string, schema: Record<string, unknown>): Promise<T> {
-  if (isGeminiConfigured()) return generateGeminiJsonInternal<T>(input, schema);
-  if (!isAiGatewayConfigured()) throw new Error('No AI provider is configured');
-  const schemaText = JSON.stringify(schema);
-  const text = await withGatewayFallback(model => gatewayChat([{ role: 'system', content: 'You are a reliable educational AI. Follow the requested JSON schema exactly.' }, { role: 'user', content: `${input}\n\nReturn ONLY valid JSON matching this schema. Do not wrap it in markdown.\nSCHEMA:\n${schemaText}` }], model, { json: true }));
-  return parseJsonResponse<T>(text);
+  const failures: string[] = [];
+  if (isGeminiConfigured()) {
+    try { return await generateGeminiJsonInternal<T>(input, schema); }
+    catch (error) { failures.push(`Gemini: ${error instanceof Error ? error.message : String(error)}`); console.warn('[ai] Gemini failed; trying free providers.', error); }
+  }
+  if (configuredChainProviders().length) {
+    const schemaText = JSON.stringify(schema);
+    try {
+      const { value } = await runOnFreeChain<T>(
+        'You are a reliable educational AI for South African learners. Follow the requested JSON schema exactly.',
+        `${input}\n\nReturn ONLY valid JSON matching this schema. Do not wrap it in markdown.\nSCHEMA:\n${schemaText}`,
+        (text) => parseJsonResponse<T>(text),
+      );
+      return value;
+    } catch (error) { failures.push(error instanceof Error ? error.message : String(error)); }
+  }
+  if (!failures.length) throw new Error('No AI provider is configured');
+  throw new Error(failures.join(' | '));
 }
 
 export async function generateMultimodalJson<T>(prompt: string, fileData: string, mimeType: string, schema: Record<string, unknown>): Promise<T> {
