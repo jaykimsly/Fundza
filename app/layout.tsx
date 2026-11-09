@@ -8,6 +8,7 @@ import "../styles/consistency.css";
 import "../styles/profile.css";
 import "../styles/auth.css";
 import "../styles/learning.css";
+import "../styles/practice.css";
 import "../styles/responsive.css";
 import "../styles/themes.css";
 import "../styles/theme.css";

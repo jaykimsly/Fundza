@@ -124,9 +124,9 @@ export default function AiQuizGenerator({ topic, subject, studentLevel = 50 }: P
 
   if (supportError) {
     return (
-      <div className="card" role="alert" style={{ border: '1px solid #fed7aa', background: '#fffaf5' }}>
+      <div className="card" role="alert" style={{ border: '1px solid color-mix(in srgb, var(--fd-warning) 35%, var(--fd-surface))', background: 'var(--fd-surface-soft)' }}>
         <p style={{ margin: 0, color: '#9a3412', fontWeight: 700 }}>Practice generation unavailable</p>
-        <p style={{ color: '#7c2d12', margin: '.5rem 0 1rem' }}>{supportError}</p>
+        <p style={{ color: 'var(--fd-warning)', margin: '.5rem 0 1rem' }}>{supportError}</p>
         <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
           <button onClick={generate} className="btn" disabled={loading}>{loading ? 'Preparing…' : 'Try again'}</button>
           <Link href="/quiz" className="btn btn-secondary">Choose another practice</Link>
@@ -138,11 +138,11 @@ export default function AiQuizGenerator({ topic, subject, studentLevel = 50 }: P
   if (questions.length === 0) {
     return (
       <div className="card" style={{ textAlign: 'center' }}>
-        <p style={{ color: '#64748b', fontSize: '.75rem', textTransform: 'uppercase', marginBottom: '.25rem' }}>Create practice</p>
+        <p style={{ color: 'var(--fd-text-muted)', fontSize: '.75rem', textTransform: 'uppercase', marginBottom: '.25rem' }}>Create practice</p>
         <h3 style={{ marginTop: 0 }}>Practise {topic}</h3>
-        <p style={{ color: '#64748b', margin: '1rem 0' }}>Create five practice questions about <strong>{topic}</strong>, adjusted for your current level.</p>
+        <p style={{ color: 'var(--fd-text-muted)', margin: '1rem 0' }}>Create five practice questions about <strong>{topic}</strong>, adjusted for your current level.</p>
         <button onClick={generate} className="btn" disabled={loading}>{loading ? 'Preparing practice…' : 'Create Practice'}</button>
-        {loading && <p style={{ color: '#64748b', marginTop: '.75rem', fontSize: '.85rem' }}>Preparing your questions. Please keep this page open.</p>}
+        {loading && <p style={{ color: 'var(--fd-text-muted)', marginTop: '.75rem', fontSize: '.85rem' }}>Preparing your questions. Please keep this page open.</p>}
       </div>
     );
   }
@@ -151,11 +151,11 @@ export default function AiQuizGenerator({ topic, subject, studentLevel = 50 }: P
     const percentage = Math.round((score / questions.length) * 100);
     return (
       <div className="card">
-        <p style={{ color: '#64748b', fontSize: '.75rem', textTransform: 'uppercase', marginBottom: '.25rem' }}>Practice complete</p>
+        <p style={{ color: 'var(--fd-text-muted)', fontSize: '.75rem', textTransform: 'uppercase', marginBottom: '.25rem' }}>Practice complete</p>
         <h3 style={{ marginTop: 0 }}>Good work</h3>
         <div style={{ textAlign: 'center', padding: '1.5rem 0' }}>
           <div style={{ fontSize: '2.5rem', fontWeight: 700 }}>{percentage}%</div>
-          <p style={{ color: '#64748b' }}>{score} / {questions.length} correct</p>
+          <p style={{ color: 'var(--fd-text-muted)' }}>{score} / {questions.length} correct</p>
         </div>
         <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
           <button onClick={generate} className="btn">Create New Practice</button>
@@ -170,10 +170,10 @@ export default function AiQuizGenerator({ topic, subject, studentLevel = 50 }: P
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', marginBottom: '1rem' }}>
         <div>
-          <p style={{ color: '#64748b', fontSize: '.75rem', textTransform: 'uppercase', marginBottom: '.25rem' }}>{subject}</p>
+          <p style={{ color: 'var(--fd-text-muted)', fontSize: '.75rem', textTransform: 'uppercase', marginBottom: '.25rem' }}>{subject}</p>
           <h3 style={{ margin: 0 }}>Practise {topic}</h3>
         </div>
-        <span style={{ color: '#64748b', fontSize: '.875rem' }}>Q{currentIndex + 1}/{questions.length}</span>
+        <span style={{ color: 'var(--fd-text-muted)', fontSize: '.875rem' }}>Q{currentIndex + 1}/{questions.length}</span>
       </div>
       <div className="card">
         <QuestionComponent question={question} selectedAnswer={selectedAnswer} submitted={submitted} onSelect={setSelectedAnswer} />
@@ -181,7 +181,7 @@ export default function AiQuizGenerator({ topic, subject, studentLevel = 50 }: P
           <button onClick={handleSubmit} className="btn" disabled={!selectedAnswer}>Submit</button>
         ) : (
           <div>
-            <div style={{ padding: '1rem', borderRadius: '8px', marginBottom: '1rem', background: selectedAnswer === question.correctAnswer ? '#ecfdf5' : '#fef2f2', color: selectedAnswer === question.correctAnswer ? '#166534' : '#991b1b', fontWeight: 600 }}>
+            <div style={{ padding: '1rem', borderRadius: '8px', marginBottom: '1rem', background: selectedAnswer === question.correctAnswer ? 'color-mix(in srgb, var(--fd-success) 10%, var(--fd-surface))' : 'color-mix(in srgb, var(--fd-danger) 10%, var(--fd-surface))', color: selectedAnswer === question.correctAnswer ? 'var(--fd-success)' : 'var(--fd-danger)', fontWeight: 600 }}>
               {selectedAnswer === question.correctAnswer ? 'Correct!' : 'Not quite'}
             </div>
             <div className="explanation">

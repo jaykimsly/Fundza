@@ -1,5 +1,7 @@
 'use client';
 
+import { currentTerm } from '@/lib/school-calendar';
+
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 
@@ -13,7 +15,8 @@ function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)); }
 function safeName(name: string) { return name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-120) || 'report'; }
 
 export default function DocumentUploader({ studentId, onAnalysisComplete }: Props) {
-  const [term, setTerm] = useState('Term 3');
+  // Default to the term we are in now (from the school calendar).
+  const [term, setTerm] = useState(() => { const t = currentTerm(); return t ? `Term ${t.term}` : 'Final Exam'; });
   const [fileName, setFileName] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [textContent, setTextContent] = useState('');
@@ -112,14 +115,14 @@ export default function DocumentUploader({ studentId, onAnalysisComplete }: Prop
   const busy = uploading || ACTIVE.has(jobStatus || '');
 
   return <div>
-    <div className="card"><h3>Which term is this report for?</h3><div style={{display:'flex',gap:'0.5rem',marginTop:'0.75rem',flexWrap:'wrap'}}>{['Term 1','Term 2','Term 3','Term 4','Final Exam'].map(t=><button key={t} onClick={()=>setTerm(t)} disabled={busy} style={{padding:'0.5rem 1rem',borderRadius:'999px',border:'1px solid #e2e8f0',background:term===t?'#2563eb':'white',color:term===t?'white':'#475569',fontSize:'0.875rem',fontWeight:500}}>{t}</button>)}</div></div>
-    <div className="card"><h3>Upload Report or Test</h3><p style={{color:'#64748b',fontSize:'0.875rem',marginBottom:'1rem'}}>Take a photo, choose a PDF/image, or paste report text. Maximum file size: 10MB.</p>
-      <div style={{display:'flex',gap:'0.75rem',marginBottom:'1rem',flexWrap:'wrap'}}><button onClick={()=>cameraRef.current?.click()} disabled={busy} style={{flex:1,padding:'0.875rem',background:'#0f172a',color:'white',border:'none',borderRadius:'8px'}}>Take Photo</button><input ref={cameraRef} type="file" accept="image/*" capture="environment" onChange={e=>{const f=e.target.files?.[0];if(f)handleFile(f)}} style={{display:'none'}}/><button onClick={()=>fileRef.current?.click()} disabled={busy} style={{flex:1,padding:'0.875rem',background:'white',color:'#0f172a',border:'1px solid #e2e8f0',borderRadius:'8px'}}>Choose File</button><input ref={fileRef} type="file" accept="image/*,.pdf" onChange={e=>{const f=e.target.files?.[0];if(f)handleFile(f)}} style={{display:'none'}}/></div>
-      <label style={{fontSize:'0.8rem',color:'#64748b',fontWeight:500}}>Or paste report text:</label><textarea value={textContent} onChange={e=>{setSelectedFile(null);setFileName('');setTextContent(e.target.value)}} placeholder="Copy and paste your report text here..." rows={4} disabled={busy} style={{width:'100%',padding:'0.75rem',borderRadius:'8px',border:'1px solid #e2e8f0',fontSize:'0.9375rem',marginTop:'0.375rem',resize:'vertical'}}/>
-      {fileName&&<div style={{marginTop:'0.75rem',padding:'0.75rem',background:'#f8fafc',borderRadius:'8px',fontSize:'0.875rem',display:'flex',justifyContent:'space-between'}}><span style={{overflowWrap:'anywhere'}}>{fileName} ({term})</span><button onClick={clear} disabled={busy} style={{background:'none',border:'none',color:'#dc2626'}}>Remove</button></div>}
+    <div className="card"><h3>Which term is this report for?</h3><div style={{display:'flex',gap:'0.5rem',marginTop:'0.75rem',flexWrap:'wrap'}}>{['Term 1','Term 2','Term 3','Term 4','Final Exam'].map(t=><button key={t} onClick={()=>setTerm(t)} disabled={busy} style={{padding:'0.5rem 1rem',borderRadius:'999px',border:'1px solid var(--fd-border)',background:term===t?'var(--fd-brand)':'var(--fd-surface)',color:term===t?'var(--fd-surface)':'var(--fd-text-muted)',fontSize:'0.875rem',fontWeight:500}}>{t}</button>)}</div></div>
+    <div className="card"><h3>Upload Report or Test</h3><p style={{color:'var(--fd-text-muted)',fontSize:'0.875rem',marginBottom:'1rem'}}>Take a photo, choose a PDF/image, or paste report text. Maximum file size: 10MB.</p>
+      <div style={{display:'flex',gap:'0.75rem',marginBottom:'1rem',flexWrap:'wrap'}}><button onClick={()=>cameraRef.current?.click()} disabled={busy} style={{flex:1,padding:'0.875rem',background:'var(--fd-brand)',color:'var(--fd-on-brand)',border:'none',borderRadius:'8px'}}>Take Photo</button><input ref={cameraRef} type="file" accept="image/*" capture="environment" onChange={e=>{const f=e.target.files?.[0];if(f)handleFile(f)}} style={{display:'none'}}/><button onClick={()=>fileRef.current?.click()} disabled={busy} style={{flex:1,padding:'0.875rem',background:'var(--fd-surface)',color:'var(--fd-text)',border:'1px solid var(--fd-border)',borderRadius:'8px'}}>Choose File</button><input ref={fileRef} type="file" accept="image/*,.pdf" onChange={e=>{const f=e.target.files?.[0];if(f)handleFile(f)}} style={{display:'none'}}/></div>
+      <label style={{fontSize:'0.8rem',color:'var(--fd-text-muted)',fontWeight:500}}>Or paste report text:</label><textarea value={textContent} onChange={e=>{setSelectedFile(null);setFileName('');setTextContent(e.target.value)}} placeholder="Copy and paste your report text here..." rows={4} disabled={busy} style={{width:'100%',padding:'0.75rem',borderRadius:'8px',border:'1px solid var(--fd-border)',fontSize:'0.9375rem',marginTop:'0.375rem',resize:'vertical'}}/>
+      {fileName&&<div style={{marginTop:'0.75rem',padding:'0.75rem',background:'var(--fd-surface-soft)',borderRadius:'8px',fontSize:'0.875rem',display:'flex',justifyContent:'space-between'}}><span style={{overflowWrap:'anywhere'}}>{fileName} ({term})</span><button onClick={clear} disabled={busy} style={{background:'none',border:'none',color:'var(--fd-danger)'}}>Remove</button></div>}
       <button onClick={analyze} disabled={busy||(!selectedFile&&!textContent.trim())} className="btn" style={{width:'100%',marginTop:'1rem',opacity:busy||(!selectedFile&&!textContent.trim())?0.6:1}}>{busy?'Review running in background...':'Review My Report'}</button>
-      {progress&&<div style={{marginTop:'0.75rem',padding:'0.75rem',background:'#eff6ff',borderRadius:'8px',color:'#1e40af',fontSize:'0.875rem',textAlign:'center'}}>{progress}{jobId&&<div style={{fontSize:'0.75rem',marginTop:'0.35rem',opacity:0.75}}>Job {jobId.slice(0,8)} · {jobStatus}</div>}</div>}
-      {error&&<div style={{marginTop:'0.75rem',padding:'1rem',borderRadius:'8px',background:'#fef2f2',border:'1px solid #fecaca'}}><p style={{fontWeight:600,color:'#991b1b'}}>Report Upload Notice</p><p style={{color:'#7f1d1d',fontSize:'0.875rem'}}>{error.message}</p></div>}
+      {progress&&<div style={{marginTop:'0.75rem',padding:'0.75rem',background:'var(--fd-brand-soft)',borderRadius:'8px',color:'#1e40af',fontSize:'0.875rem',textAlign:'center'}}>{progress}{jobId&&<div style={{fontSize:'0.75rem',marginTop:'0.35rem',opacity:0.75}}>Job {jobId.slice(0,8)} · {jobStatus}</div>}</div>}
+      {error&&<div style={{marginTop:'0.75rem',padding:'1rem',borderRadius:'8px',background:'color-mix(in srgb, var(--fd-danger) 10%, var(--fd-surface))',border:'1px solid color-mix(in srgb, var(--fd-danger) 30%, var(--fd-surface))'}}><p style={{fontWeight:600,color:'var(--fd-danger)'}}>Report Upload Notice</p><p style={{color:'var(--fd-danger)',fontSize:'0.875rem'}}>{error.message}</p></div>}
     </div>
   </div>;
 }

@@ -4,7 +4,7 @@ interface Props {
   color?: string;
 }
 
-export default function ProgressBar({ current, target, color = '#2563eb' }: Props) {
+export default function ProgressBar({ current, target, color = 'var(--fd-brand)' }: Props) {
   const max = Math.max(target, 100);
   const currentWidth = (current / max) * 100;
   const targetWidth = (target / max) * 100;
@@ -24,7 +24,7 @@ export default function ProgressBar({ current, target, color = '#2563eb' }: Prop
           left: `${targetWidth}%`, 
           width: '2px', 
           height: '16px', 
-          background: '#0f172a',
+          background: 'var(--fd-text)',
           borderRadius: '2px'
         }} 
         title={`Target: ${target}%`}
