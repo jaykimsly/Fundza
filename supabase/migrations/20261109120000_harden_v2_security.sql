@@ -2,8 +2,8 @@
 --
 -- 1. question_answers: 20260908_fix_question_answer_read_policy.sql opened the
 --    whole table to every authenticated user so the practice bank would load.
---    The same table holds official exam memo answers (content_kind =
---    'historical_exam', linked by source_paper_id), so learners could read
+--    The same table holds official exam memo answers (questions with
+--    content_kind 'exam'/'past_paper', linked by source_paper_id), so learners could read
 --    memo answers directly through PostgREST during a timed attempt. Limit
 --    direct reads to practice questions; exam marking stays server-side.
 --
@@ -25,7 +25,7 @@ using (
     from public.questions q
     where q.id = question_answers.question_id
       and q.source_paper_id is null
-      and coalesce(q.content_kind, '') <> 'historical_exam'
+      and q.content_kind not in ('exam', 'past_paper')
   )
 );
 
@@ -47,6 +47,11 @@ with check (
   and photo_one_path like (select auth.uid())::text || '/%'
   and photo_two_path like (select auth.uid())::text || '/%'
 );
+
+-- Live-only catch-all policy (not in any repo migration). Permissive policies
+-- are OR-ed, so it would bypass the storage_path checks below. The specific
+-- select/insert/update policies cover what the app needs; learners never delete jobs.
+drop policy if exists "Users own their jobs" on public.analysis_jobs;
 
 drop policy if exists "Students can create their analysis jobs" on public.analysis_jobs;
 create policy "Students can create their analysis jobs"
