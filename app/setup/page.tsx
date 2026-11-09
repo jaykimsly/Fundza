@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import type { School, Grade, SubjectCatalog } from '@/types';
@@ -18,6 +18,7 @@ export default function SetupPage() {
   const [selectedSchool, setSelectedSchool] = useState('');
   const [schoolSearch, setSchoolSearch] = useState('');
   const [schoolSearchOpen, setSchoolSearchOpen] = useState(false);
+  const [schoolSearching, setSchoolSearching] = useState(false);
   // The school catalogue can be incomplete, so learners can name an unlisted school.
   const [schoolUnlisted, setSchoolUnlisted] = useState(false);
   const [unlistedSchoolName, setUnlistedSchoolName] = useState('');
@@ -40,11 +41,7 @@ export default function SetupPage() {
       setAuthUser(session.user);
       const fullName = session.user.user_metadata?.full_name || session.user.user_metadata?.name || '';
       if (fullName) setName(fullName);
-      const [{ data: schoolsData }, { data: gradesData }] = await Promise.all([
-        supabase.from('schools').select('*').order('name'),
-        supabase.from('grades').select('*').order('grade_number'),
-      ]);
-      setSchools(schoolsData || []);
+      const { data: gradesData } = await supabase.from('grades').select('*').order('grade_number');
       setGrades(gradesData || []);
       setLoading(false);
     };
@@ -61,12 +58,24 @@ export default function SetupPage() {
     loadSubjects();
   }, [selectedGrade]);
 
-  const filteredSchools = useMemo(() => {
-    const query = schoolSearch.trim().toLowerCase();
-    if (!query) return schools.slice(0, 25);
-    return schools.filter((s: any) => [s.name, s.emis_number, s.district, s.municipality, s.area].filter(Boolean).join(' ').toLowerCase().includes(query)).slice(0, 25);
-  }, [schools, schoolSearch]);
+  // The national catalogue has ~25 000 schools, so search on the server as the learner types.
+  const searchGrade = grades.find(g => g.id === selectedGrade)?.grade_number ?? 10;
+  useEffect(() => {
+    const term = schoolSearch.trim();
+    if (term.length < 2 || selectedSchool) return;
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      setSchoolSearching(true);
+      const { data, error } = await supabase.rpc('search_schools', { search_term: term, selected_grade: searchGrade, result_limit: 25, selected_province: province || null });
+      if (cancelled) return;
+      if (error) console.error('School search failed', error);
+      setSchools((data as School[]) || []);
+      setSchoolSearching(false);
+    }, 250);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [schoolSearch, province, searchGrade, selectedSchool]);
 
+  const filteredSchools = schoolSearch.trim().length >= 2 ? schools : [];
   const selectedSchoolRecord = schools.find(s => s.id === selectedSchool);
   const toggleSubject = (idx: number) => setStudentSubjects(prev => prev.map((s, i) => i === idx ? { ...s, selected: !s.selected } : s));
   const updateMark = (idx: number, field: 'current' | 'target', value: number) => setStudentSubjects(prev => prev.map((s, i) => i === idx ? { ...s, [field]: Math.min(100, Math.max(0, value)) } : s));
@@ -159,7 +168,7 @@ export default function SetupPage() {
                         <small>{[s.district, s.municipality, s.province].filter(Boolean).join(' · ')}{s.emis_number ? ` · EMIS ${s.emis_number}` : ''}</small>
                       </button>
                     ))
-                    : <div className="fd-school-empty">No school found for that search.</div>}
+                    : <div className="fd-school-empty">{schoolSearch.trim().length < 2 ? 'Type at least 2 letters of your school name, or its EMIS number.' : schoolSearching ? 'Searching…' : 'No school found for that search.'}</div>}
                   <button type="button" className="fd-school-unlisted" onClick={() => { setSelectedSchool(''); setSchoolUnlisted(true); if (schoolSearch.trim() && !unlistedSchoolName) setUnlistedSchoolName(schoolSearch.trim()); setSchoolSearchOpen(false); setFormError(''); }}>My school isn&apos;t listed</button>
                 </div>
               </>}
