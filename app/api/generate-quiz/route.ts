@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { generateJson, isGeminiConfigured, quizSchema } from '@/lib/ai';
 import { retrieveKnowledge } from '@/lib/knowledge';
+import { getSupabaseServer } from '@/lib/supabase-server';
 
 const MAX_SUBJECT_LENGTH = 120;
 const MAX_TOPIC_LENGTH = 240;
@@ -11,6 +12,9 @@ function apiError(message: string, code: string, status: number) {
 
 export async function POST(request: NextRequest) {
   try {
+    const supabase = await getSupabaseServer();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return apiError('Sign in to generate practice questions.', 'AUTH_REQUIRED', 401);
     if (!isGeminiConfigured()) return apiError('The Gemini AI tutor is not configured yet.', 'NO_API_KEY', 503);
 
     let body: unknown;

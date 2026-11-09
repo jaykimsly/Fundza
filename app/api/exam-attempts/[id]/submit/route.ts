@@ -11,7 +11,7 @@ export async function POST(_request: Request, { params }: Params) {
     const { data: attempt, error: attemptError } = await supabase.from('exam_attempts').select('id,paper_id,mode,status,started_at').eq('id', id).eq('student_id', student.id).maybeSingle();
     if (attemptError) throw attemptError;
     if (!attempt) return Response.json({ error: 'Attempt not found' }, { status: 404 });
-    if (attempt.status === 'submitted') return Response.json({ error: 'Attempt already submitted' }, { status: 409 });
+    if (attempt.status !== 'in_progress') return Response.json({ error: 'Attempt is no longer in progress' }, { status: 409 });
 
     const admin = getSupabaseAdmin();
     const [{ data: questions, error: qError }, { data: existingAnswers, error: aError }] = await Promise.all([

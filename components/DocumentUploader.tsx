@@ -52,6 +52,8 @@ export default function DocumentUploader({ studentId, onAnalysisComplete }: Prop
         .limit(1);
       if (recoveryError) console.error('Review job recovery failed:', recoveryError);
       if (alive && data?.[0]) applyJob(data[0]);
+      // Nudge the server to resume a retry or a stalled run for this job.
+      if (alive && data?.[0] && data[0].status !== 'completed') void fetch(`/api/analyze/status/${data[0].id}`, { cache: 'no-store' }).catch(() => {});
     };
     void recover();
     const channel = supabase.channel(`analysis-jobs-${studentId}`)

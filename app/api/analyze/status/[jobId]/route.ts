@@ -1,7 +1,10 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse, after } from 'next/server';
 import { getSupabaseServer } from '@/lib/supabase-server';
+import { getSupabaseAdmin } from '@/lib/supabase-admin';
+import { claimableFilter, processAnalysisJobWithRetries } from '@/lib/report-analysis-worker';
 
 export const runtime = 'nodejs';
+export const maxDuration = 300;
 
 export async function GET(_request: NextRequest, context: { params: Promise<{ jobId: string }> }) {
   const supabase = await getSupabaseServer();
@@ -22,5 +25,16 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ jo
     ? Date.now() - new Date(job.heartbeat_at).getTime() > 3 * 60_000
     : false;
 
-  return NextResponse.json({ success: true, job: { ...job, stale } });
+  // V2 has no cron, so a learner checking on their job is what restarts a due
+  // retry or a run that died mid-way. Ownership was checked above via RLS.
+  let resumed = false;
+  if (!['completed', 'failed'].includes(job.status)) {
+    const { data: due } = await getSupabaseAdmin().from('analysis_jobs').select('id').eq('id', job.id).or(claimableFilter()).maybeSingle();
+    if (due) {
+      resumed = true;
+      after(async () => { try { await processAnalysisJobWithRetries(job.id); } catch (err) { console.error('Report job recovery failed:', err); } });
+    }
+  }
+
+  return NextResponse.json({ success: true, job: { ...job, stale, resumed } });
 }
