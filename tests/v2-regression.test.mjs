@@ -37,12 +37,25 @@ test('V2 styles are centralized under styles', async () => {
   }
 });
 
-test('profile and study use the shared V2 page contract', async () => {
+test('profile and study use the shared component library', async () => {
   const profile = await (await import('node:fs/promises')).readFile('app/profile/page.tsx', 'utf8');
   const study = await (await import('node:fs/promises')).readFile('app/study/page.tsx', 'utf8');
+  const usesLibrary = /@\/components\/ui|Phase14Primitives/;
   assert.match(profile, /fd-profile-page/);
-  assert.match(profile, /Phase14Primitives/);
+  assert.match(profile, usesLibrary);
   assert.match(study, /fd-learning-page/);
-  assert.match(study, /Phase14Primitives/);
+  assert.match(study, usesLibrary);
   assert.doesNotMatch(profile, /ProfileGamifiedStyles/);
+});
+
+test('themes are defined once and match the theme registry', async () => {
+  const fs = await import('node:fs/promises');
+  const css = await fs.readFile('styles/themes.css', 'utf8');
+  const registry = await fs.readFile('lib/themes.ts', 'utf8');
+  const ids = [...registry.matchAll(/\{ id: '([a-z]+)'/g)].map((m) => m[1]);
+  assert.equal(ids.length, 12, 'twelve themes are registered');
+  for (const id of ids) {
+    if (id === 'classroom') continue;
+    assert.ok(css.includes(`:root[data-theme="${id}"]`), `${id} has tokens in styles/themes.css`);
+  }
 });

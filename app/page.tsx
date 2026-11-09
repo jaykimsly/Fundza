@@ -8,7 +8,8 @@ import AppIcon from '@/components/AppIcon';
 import AppLoader from '@/components/AppLoader';
 import { Avatar, Badge, Button, EmptyState, Panel, ProgressBar, ProgressRing, StatTile } from '@/components/ui';
 import { currentTerm, formatRange, upcomingAssessments } from '@/lib/school-calendar';
-import { currentStreak, dayKey, levelFromXp, practiceDays, practisedToday, xpFromAttempts, type QuizAttempt } from '@/lib/quest';
+import { dayKey, practisedToday, type QuizAttempt } from '@/lib/quest';
+import { questStatsFrom } from '@/lib/quest-data';
 
 type StudentProfile = {
   id: string;
@@ -100,13 +101,7 @@ export default function Dashboard() {
   }, [router]);
 
   const today = useMemo(() => new Date(), []);
-  const days = useMemo(() => practiceDays(attempts), [attempts]);
-  const xp = xpFromAttempts(attempts);
-  const level = levelFromXp(xp);
-  const streak = currentStreak(days, today);
-  const questionsToday = attempts
-    .filter((a) => a.completed_at && dayKey(new Date(a.completed_at)) === dayKey(today))
-    .reduce((sum, a) => sum + Number(a.total_questions || 0), 0);
+  const { days, xp, level, streak, questionsToday } = useMemo(() => questStatsFrom(attempts, today), [attempts, today]);
 
   const marked = subjects.filter((s) => Number(s.current_percentage || 0) > 0);
   const unmarked = subjects.filter((s) => Number(s.current_percentage || 0) === 0);
