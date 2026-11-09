@@ -580,3 +580,6 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--fd-brand); wid
 .fd-profile-subject small { color: var(--fd-text-subtle); font-size: .74rem; }
 .fd-account-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .8rem .9rem; border-radius: var(--fd-radius-md); background: var(--fd-surface-muted); color: var(--fd-text); text-decoration: none; font-size: .88rem; font-weight: 650; }
 .fd-account-row:hover { background: var(--fd-brand-soft); }
+@media (max-width: 640px) {
+  .fd-theme-popover { position: fixed; left: 12px; right: 12px; top: 64px; width: auto; max-height: calc(100vh - 160px); overflow-y: auto; }
+}
