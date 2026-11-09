@@ -7,6 +7,7 @@ import Quiz from '@/components/Quiz';
 import AppLoader from '@/components/AppLoader';
 import { getCurrentStudent, StudentSubjectWithCatalog } from '@/lib/student-data';
 import { supabase } from '@/lib/supabase';
+import AiQuizGenerator from '@/components/AiQuizGenerator';
 
 type PracticeMode = 'subject' | 'mixed' | 'quick';
 
@@ -15,15 +16,6 @@ const modeCards: Array<{ id: PracticeMode; eyebrow: string; title: string; descr
   { id: 'mixed', eyebrow: 'ADAPTIVE', title: 'Mixed Practice', description: 'Practise across your enrolled subjects without being locked to one subject.', action: 'Start mixed practice' },
   { id: 'quick', eyebrow: '5 QUESTIONS', title: 'Quick Practice', description: 'A short revision session for when you have a few minutes to spare.', action: 'Choose a subject' },
 ];
-
-/** Status from the real gap to target (the stored priority was fixed at signup). */
-function targetStatus(current: number, target: number) {
-  const gap = target - current;
-  if (gap <= 0) return { label: 'On target', tone: 'is-met' };
-  if (gap <= 5) return { label: 'Close', tone: 'is-close' };
-  if (gap <= 15) return { label: 'Focus', tone: 'is-focus' };
-  return { label: 'Priority', tone: 'is-priority' };
-}
 
 /** How many published practice questions each subject has (keyed by catalogue subject id). */
 async function loadQuestionCounts(subjectIds: string[]) {
@@ -57,7 +49,7 @@ function PracticeHub({ subjects, counts }: { subjects: StudentSubjectWithCatalog
         <h1 id="practice-heading">Practise with purpose.</h1>
         <p>Pick a mode and a subject. Every question you answer earns XP and keeps your streak going.</p>
         <div className="practice-stat-row" aria-label="Practice summary">
-          <div className="practice-stat"><strong>{subjects.length}</strong> subjects</div>
+          <div className="practice-stat"><strong>{subjects.length}</strong> your subjects</div>
           <div className="practice-stat"><strong>{subjects.filter((s) => (counts[s.subject_id] || 0) > 0).length}</strong> with questions</div>
           <div className="practice-stat"><strong>{Object.values(counts).reduce((a, b) => a + b, 0)}</strong> questions</div>
         </div>
@@ -75,20 +67,12 @@ function PracticeHub({ subjects, counts }: { subjects: StudentSubjectWithCatalog
           <div className="practice-subject-grid" role="list" aria-label="Your practice subjects">
             {subjects.map((subject) => {
               const name = subject.subjects_catalog?.name || 'Subject';
-              const current = Number(subject.current_percentage || 0);
-              const target = Number(subject.target_percentage || 0);
-              const gap = Math.max(0, target - current);
-              const status = targetStatus(current, target);
               const available = counts[subject.subject_id] || 0;
               const active = selectedSubjectId === subject.id;
               return (
                 <button key={subject.id} type="button" onClick={() => setSelectedSubjectId(subject.id)} className={`practice-subject-card${active ? ' active' : ''}${available ? '' : ' is-empty'}`} aria-pressed={active}>
                   <span className="practice-subject-name">{name}</span>
-                  <span>
-                    <span className="practice-subject-meta"><span>{current}% now</span><span>{target}% target</span></span>
-                    <span className="practice-progress" aria-hidden="true"><span style={{ width: `${Math.min(100, current)}%` }} /></span>
-                    <span className="practice-subject-meta"><span className={`practice-status ${status.tone}`}>{status.label}{gap ? ` · ${gap} pts to go` : ''}</span><span className={`practice-availability${available ? ' has-questions' : ''}`}>{available ? `${available} questions` : 'No questions yet'}</span></span>
-                  </span>
+                  <span className="practice-subject-meta"><span className={`practice-availability${available ? ' has-questions' : ''}`}>{available ? `${available} practice questions` : 'No questions yet'}</span><span>{active ? 'Selected' : 'Tap to choose'}</span></span>
                 </button>
               );
             })}
@@ -98,6 +82,16 @@ function PracticeHub({ subjects, counts }: { subjects: StudentSubjectWithCatalog
       ) : (
         <div className="practice-section practice-mixed"><div className="practice-context"><strong>Mixed Practice</strong><span>Across all {subjects.length} enrolled subjects</span></div><h2 style={{ marginBottom:'.35rem' }}>Keep your recall flexible.</h2><p style={{ color:'var(--fd-text-muted)', fontSize:'.86rem', marginBottom:'1rem' }}>Mixed Practice deliberately removes the single-subject constraint. Use it for revision across the subjects in your learner profile.</p><button type="button" className="practice-primary" onClick={startPractice}>Start Mixed Practice</button></div>
       )}
+      <div className="practice-section">
+        <div className="practice-section-heading"><div><h2>Make your own practice</h2><p>Ask Fundza&apos;s AI tutor for five fresh questions on any subject or topic. Check every answer against your notes.</p></div></div>
+        <div className="practice-ai-card">
+          <AiQuizGenerator
+            topic={effectiveSubject?.subjects_catalog?.name || subjects[0]?.subjects_catalog?.name || 'General revision'}
+            subject={effectiveSubject?.subjects_catalog?.name || subjects[0]?.subjects_catalog?.name || 'Subject'}
+            studentLevel={Number((effectiveSubject || subjects[0])?.current_percentage || 50)}
+          />
+        </div>
+      </div>
     </section>
   );
 }

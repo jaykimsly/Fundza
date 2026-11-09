@@ -6,10 +6,9 @@ import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import AppIcon from '@/components/AppIcon';
 import AppLoader from '@/components/AppLoader';
-import { Avatar, Badge, Button, EmptyState, Panel, ProgressBar, ProgressRing, StatTile } from '@/components/ui';
-import { formatRange } from '@/lib/school-calendar';
+import { Avatar, ProgressBar, StatTile } from '@/components/ui';
 import type { ExamDates } from '@/lib/exam-dates';
-import { dayKey, practisedToday, type QuizAttempt } from '@/lib/quest';
+import { practisedToday, type QuizAttempt } from '@/lib/quest';
 import { questStatsFrom } from '@/lib/quest-data';
 
 type StudentProfile = {
@@ -30,35 +29,6 @@ type StudentSubject = {
 };
 
 const DAILY_QUESTION_GOAL = 20;
-const SUBJECT_COLOURS = ['#6c4ef2', '#ff8a3d', '#16a37a', '#3b82f6', '#e5486b', '#c9a227', '#0ea5a4', '#a855f7'];
-
-function nscLevel(percentage: number) {
-  if (percentage >= 80) return 7;
-  if (percentage >= 70) return 6;
-  if (percentage >= 60) return 5;
-  if (percentage >= 50) return 4;
-  if (percentage >= 40) return 3;
-  if (percentage >= 30) return 2;
-  return 1;
-}
-
-function subjectColour(code: string) {
-  let hash = 0;
-  for (const ch of code) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-  return SUBJECT_COLOURS[hash % SUBJECT_COLOURS.length];
-}
-
-function initials(name: string) {
-  return name.split(/\s+/).filter((w) => /^[A-Z]/.test(w)).slice(0, 2).map((w) => w[0]).join('') || name.slice(0, 2).toUpperCase();
-}
-
-function monthGrid(today: Date) {
-  const first = new Date(today.getFullYear(), today.getMonth(), 1);
-  const offset = (first.getDay() + 6) % 7; // Monday first
-  const start = new Date(first);
-  start.setDate(first.getDate() - offset);
-  return Array.from({ length: 35 }, (_, i) => { const d = new Date(start); d.setDate(start.getDate() + i); return d; });
-}
 
 export default function Dashboard() {
   const router = useRouter();
@@ -113,12 +83,6 @@ export default function Dashboard() {
   const focus = [...marked].filter((s) => s.subjects_catalog?.code !== 'LIFE_ORI').sort((a, b) => (Number(b.target_percentage || 0) - Number(b.current_percentage || 0)) - (Number(a.target_percentage || 0) - Number(a.current_percentage || 0)))[0];
   const focusName = focus?.subjects_catalog?.name;
   const focusCode = focus?.subjects_catalog?.code || '';
-
-  const apsSubjects = subjects.filter((s) => s.subjects_catalog?.code !== 'LIFE_ORI');
-  const apsReady = apsSubjects.length > 0 && apsSubjects.every((s) => Number(s.current_percentage || 0) > 0);
-  // APS: best six subjects, Life Orientation excluded.
-  const aps = apsSubjects.map((s) => nscLevel(Number(s.current_percentage || 0))).sort((a, b) => b - a).slice(0, 6).reduce((sum, l) => sum + l, 0);
-  const average = marked.length ? Math.round(marked.reduce((sum, s) => sum + Number(s.current_percentage || 0), 0) / marked.length) : 0;
 
   const grade: number | undefined = profile?.grades?.grade_number ?? profile?.grade ?? undefined;
   const bosses = (examDates?.windows || []).slice(0, 4);
@@ -213,55 +177,6 @@ export default function Dashboard() {
             </div>
           </section>
 
-          {examMode && (
-            <Panel eyebrow="Exam timetable" title="Your next papers" action={<Button href="/exams" variant="ghost" size="sm">All exams</Button>}>
-              {myPapers.length ? (
-                <div className="fd-boss-list">
-                  {myPapers.slice(0, 6).map((p) => (
-                    <div key={p.id} className="fd-boss is-later">
-                      <span className="fd-boss-icon" aria-hidden="true"><AppIcon name="exam" size={18} /></span>
-                      <span><span className="fd-boss-name">{p.subject_name} · {p.paper}</span><span className="fd-boss-date">{paperDate(p.exam_date)} · {p.start_time.slice(0, 5)} · {p.duration_minutes} min</span></span>
-                      <span className="fd-boss-count">{Math.max(0, Math.ceil((new Date(`${p.exam_date}T00:00:00`).getTime() - new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()) / 86_400_000))}<small>days</small></span>
-                    </div>
-                  ))}
-                </div>
-              ) : <EmptyState icon="calendar" title="No papers listed yet">Your remaining exam papers will show here once the timetable is loaded.</EmptyState>}
-            </Panel>
-          )}
-
-          <Panel eyebrow="Your subjects" title="Where you stand" action={<Button href="/progress" variant="ghost" size="sm">All progress <AppIcon name="arrow" size={14} /></Button>}>
-            {subjects.length ? (
-              <div className="fd-mastery-grid">
-                {subjects.map((s) => {
-                  const name = s.subjects_catalog?.name || 'Subject';
-                  const code = s.subjects_catalog?.code || name;
-                  const current = Number(s.current_percentage || 0);
-                  const target = Number(s.target_percentage || 0);
-                  const hasMark = current > 0;
-                  const gap = Math.max(0, target - current);
-                  return (
-                    <Link key={s.id} href={`/quiz?subject=${encodeURIComponent(code)}`} className="fd-mastery">
-                      <div className="fd-mastery-top">
-                        <span className="fd-mastery-icon" style={{ background: subjectColour(code) }}>{initials(name)}</span>
-                        {hasMark
-                          ? <Badge tone={gap >= 15 ? 'danger' : gap > 0 ? 'warning' : 'success'}>{gap > 0 ? `${gap} to target` : 'On target'}</Badge>
-                          : <Badge tone="neutral">No mark yet</Badge>}
-                      </div>
-                      <span className="fd-mastery-name">{name}</span>
-                      {hasMark ? (
-                        <>
-                          <ProgressBar value={current} target={target} tone={gap >= 15 ? 'danger' : 'brand'} label={`${name}: ${current}% of target ${target}%`} />
-                          <span className="fd-mastery-values"><span>Now <strong>{current}%</strong> · Level {nscLevel(current)}</span><span>Target <strong>{target}%</strong></span></span>
-                        </>
-                      ) : <span className="fd-mastery-empty">Add a test or report mark to track this subject.</span>}
-                    </Link>
-                  );
-                })}
-              </div>
-            ) : (
-              <EmptyState icon="book" title="No subjects yet" action={<Button href="/profile/edit">Add subjects</Button>}>Add your subjects and Fundza will turn your marks into a study plan.</EmptyState>
-            )}
-          </Panel>
         </div>
 
         <aside className="fd-home-side">
@@ -284,41 +199,6 @@ export default function Dashboard() {
             </div>
           </section>
 
-          <Panel eyebrow="Boss battles" title="What's coming" action={<Button href="/exams" variant="ghost" size="sm">Exams</Button>}>
-            {bosses.length ? (
-              <div className="fd-boss-list">
-                {bosses.map((b, i) => (
-                  <div key={b.id} className={`fd-boss${b.status === 'live' ? ' is-live' : i > 0 ? ' is-later' : ''}`}>
-                    <span className="fd-boss-icon" aria-hidden="true"><AppIcon name="sword" size={18} /></span>
-                    <span><span className="fd-boss-name">{b.name}</span><span className="fd-boss-date">{formatRange(b.start_date, b.end_date)}{b.verified ? '' : ' · provisional'}</span></span>
-                    <span className="fd-boss-count">{b.days}<small>{b.status === 'live' ? 'days left' : 'days to go'}</small></span>
-                  </div>
-                ))}
-              </div>
-            ) : <EmptyState icon="calendar" title="No assessments scheduled">New dates appear here once the calendar is published.</EmptyState>}
-          </Panel>
-
-          <Panel eyebrow={term ? `Term ${term.term}` : 'School holidays'} title={today.toLocaleDateString('en-ZA', { month: 'long', year: 'numeric' })}>
-            <div className="fd-cal" role="grid" aria-label="Days you practised this month">
-              {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => <span key={`${d}${i}`} className="fd-cal-head">{d}</span>)}
-              {monthGrid(today).map((d) => {
-                const key = dayKey(d);
-                const classes = ['fd-cal-day', d.getMonth() !== today.getMonth() ? 'is-muted' : '', days.has(key) ? 'is-practised' : '', key === dayKey(today) ? 'is-today' : ''].filter(Boolean).join(' ');
-                return <span key={key} className={classes}>{d.getDate()}</span>;
-              })}
-            </div>
-            <div className="fd-cal-legend"><span><i /> Practised</span><span>{days.size} day{days.size === 1 ? '' : 's'} so far</span></div>
-          </Panel>
-
-          <Panel eyebrow="Admission points" title={apsReady ? `APS ${aps}` : 'APS not ready yet'}>
-            <div className="fd-aps">
-              <ProgressRing value={apsReady ? (aps / 42) * 100 : 0} size={84} center={apsReady ? aps : '–'} label={apsReady ? `APS ${aps} of 42` : 'APS not calculated yet'} />
-              <div>
-                <h3>{apsReady ? `Average ${average}%` : `${unmarked.length} subject${unmarked.length === 1 ? '' : 's'} missing marks`}</h3>
-                <p>{apsReady ? 'Calculated from your six best-counted subjects (Life Orientation excluded). Each university programme sets its own minimum.' : 'Add a mark for every subject to see your APS.'}</p>
-              </div>
-            </div>
-          </Panel>
         </aside>
       </div>
     </div>

@@ -65,3 +65,15 @@
 .fd-subject-tab { display:inline-flex; align-items:center; min-height:38px; padding:.45rem .85rem; border-radius:999px; border:1px solid var(--fd-border); background:var(--fd-surface-soft); color:var(--fd-text-muted); font-size:.8rem; font-weight:700; text-decoration:none; max-width:100%; white-space:normal; line-height:1.2; }
 .fd-subject-tab:hover { border-color:var(--fd-brand); color:var(--fd-text); }
 .fd-subject-tab.is-active { background:var(--fd-brand); border-color:var(--fd-brand); color:var(--fd-on-brand); }
+.practice-ai-card { padding:1.1rem; border-radius:var(--fd-radius-lg); border:1px solid var(--fd-border); background:var(--fd-surface); }
+.practice-subject-card { min-height:96px; }
+
+/* ---------- Exams tab: schedule and official sources ---------- */
+.fd-exam-schedule { display:grid; gap:1.1rem; }
+@media (min-width:1000px) { .fd-exam-schedule { grid-template-columns:1fr 1fr; align-items:start; } }
+.fd-source-list { display:grid; gap:.6rem; margin-top:1rem; }
+@media (min-width:760px) { .fd-source-list { grid-template-columns:repeat(3, minmax(0, 1fr)); } }
+.fd-source { display:grid; gap:.3rem; padding:.9rem 1rem; border-radius:var(--fd-radius-md); border:1px solid var(--fd-border); background:var(--fd-surface-soft); color:var(--fd-text); text-decoration:none; }
+.fd-source:hover { border-color:var(--fd-brand); }
+.fd-source strong { color:var(--fd-brand); font-size:.9rem; }
+.fd-source span { color:var(--fd-text-muted); font-size:.8rem; line-height:1.4; }

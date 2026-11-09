@@ -109,7 +109,7 @@ export default function StudyPage() {
       {selected ? <>
         <section className="fd-topic-layout">
           <FundzaCard className="fd-panel">
-            <div className="fd-panel-heading"><div><p className="fd-kicker">CURRICULUM</p><h2>{selected.subjects_catalog?.name}</h2><p>{topicsLoading ? 'Loading topics…' : `${activeTopics.length} topic${activeTopics.length === 1 ? '' : 's'}${topicGroups.length ? ` · ${topicGroups.map(([g]) => g).join(', ')}` : ''}`}</p></div></div>
+            <div className="fd-panel-heading"><div><p className="fd-kicker">CURRICULUM</p><h2>{selected.subjects_catalog?.name}</h2><p>{topicsLoading ? 'Loading topics…' : `${activeTopics.length} topic${activeTopics.length === 1 ? '' : 's'}${topicGroups.some(([g]) => g.startsWith('Term')) ? ` · ${topicGroups.map(([g]) => g).join(', ')}` : ''}`}</p></div></div>
             {topicsLoading ? <div className="fd-empty-card"><h3>Loading topics…</h3><p>Preparing your curriculum map.</p></div> : null}
             {topicError ? <div className="fd-media-error" role="alert">{topicError}</div> : null}
             {!topicsLoading && !topicError && !topicGroups.length ? <div className="fd-empty-card"><h3>No curriculum topics yet</h3><p>The subject is available for practice, but detailed curriculum material has not been loaded yet.</p></div> : null}
