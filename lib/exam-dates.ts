@@ -53,12 +53,21 @@ function inScope(row: { scope: string; province: string | null; district: string
   return !!province && !!district && row.province === province && row.district === district;
 }
 
-const norm = (s: string) => s.toLowerCase().replace(/[^a-z]/g, '');
+/** DBE timetables abbreviate language levels ("siSwati HL", "English FAL"); expand before comparing. */
+const ABBREVIATIONS: Array<[RegExp, string]> = [
+  [/\bHL\b/gi, 'home language'],
+  [/\bFAL\b/gi, 'first additional language'],
+  [/\bSAL\b/gi, 'second additional language'],
+  [/\bCAT\b/g, 'computer applications technology'],
+  [/\bIT\b/g, 'information technology'],
+  [/\bLO\b/g, 'life orientation'],
+];
+const norm = (s: string) => ABBREVIATIONS.reduce((acc, [re, full]) => acc.replace(re, full), s).toLowerCase().replace(/[^a-z]/g, '');
 
-/** True when a timetable subject (DBE wording) is one of the learner's subjects. */
+/** True when a timetable subject (DBE wording) is exactly one of the learner's subjects. */
 export function matchesSubject(timetableSubject: string, learnerSubjects: string[]) {
   const t = norm(timetableSubject);
-  return learnerSubjects.some((s) => { const n = norm(s); return n && (t === n || t.startsWith(n) || n.startsWith(t)); });
+  return learnerSubjects.some((s) => norm(s) === t);
 }
 
 /**
