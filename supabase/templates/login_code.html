@@ -1,0 +1,10 @@
+<!-- Used for both the sign-in (magic link) and new-account (confirmation) emails.
+     Fundza's login screen asks for the 6-digit code, so the code must be shown. -->
+<div style="font-family: -apple-system, Segoe UI, Roboto, Arial, sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; color: #0f172a;">
+  <p style="font-weight: 700; font-size: 18px; margin: 0 0 16px;">Fundza</p>
+  <p style="margin: 0 0 8px;">Your Fundza code is:</p>
+  <p style="font-size: 32px; font-weight: 700; letter-spacing: 6px; margin: 0 0 16px;">{{ .Token }}</p>
+  <p style="margin: 0 0 16px; color: #475569;">Type this code on the Fundza screen. It expires shortly and can only be used once.</p>
+  <p style="margin: 0 0 24px; color: #475569;">Or <a href="{{ .ConfirmationURL }}">tap here to sign in</a> on this device.</p>
+  <p style="margin: 0; color: #94a3b8; font-size: 12px;">If you didn't ask for this, you can ignore this email.</p>
+</div>

@@ -157,7 +157,7 @@ export default function Dashboard() {
           <div>
             <p className="fd-dashboard-kicker">Your learning space</p>
             <h1 className="fd-dashboard-title">Welcome back, {profile?.full_name?.split(' ')?.[0] || 'learner'}.</h1>
-            <p className="fd-dashboard-subtitle">Grade {grade} · {profile?.schools?.name} · {pathway}</p>
+            <p className="fd-dashboard-subtitle">Grade {grade} · {profile?.schools?.name || profile?.unlisted_school_name || "School not set"} · {pathway}</p>
           </div>
         </div>
         <div className="fd-dashboard-actions">

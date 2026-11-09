@@ -28,11 +28,13 @@ export default function LoginPage() {
   };
 
   const sendOtp = async () => {
-    if (!email.includes('@')) { setMessage('Please enter a valid email address.'); return; }
+    const address = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) { setMessage('Please enter a valid email address.'); return; }
     setLoading(true);
-    const { error } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: `${window.location.origin}/auth/callback` } });
+    // New learners register with the same code: the account is created on first sign-in.
+    const { error } = await supabase.auth.signInWithOtp({ email: address, options: { shouldCreateUser: true, emailRedirectTo: `${window.location.origin}/auth/callback` } });
     if (error) setMessage(error.message);
-    else { setOtpSent(true); setMessage('Check your email for the login code.'); }
+    else { setEmail(address); setOtpSent(true); setMessage('Check your email for your 6-digit code. You can also tap the link in the email.'); }
     setLoading(false);
   };
 
@@ -53,8 +55,8 @@ export default function LoginPage() {
         <header className="fd-auth-header">
           <div className="fd-shell-logo" aria-hidden="true">F</div>
           <p className="fd-section-label">Fundza</p>
-          <h1>Welcome back.</h1>
-          <p>Sign in to continue your study journey.</p>
+          <h1>Welcome to Fundza.</h1>
+          <p>Sign in, or create your free account with your email.</p>
         </header>
 
         <FundzaCard className="fd-auth-card">
@@ -69,7 +71,7 @@ export default function LoginPage() {
             <form onSubmit={(event) => { event.preventDefault(); void sendOtp(); }} className="fd-auth-form">
               <label htmlFor="email">Email address</label>
               <input id="email" type="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="student@gmail.com" autoComplete="email" />
-              <FundzaButton type="submit" disabled={loading}>{loading ? 'Sending…' : 'Send login code'}</FundzaButton>
+              <FundzaButton type="submit" disabled={loading}>{loading ? 'Sending…' : 'Email me a code'}</FundzaButton>
             </form>
           ) : (
             <form onSubmit={(event) => { event.preventDefault(); void verifyOtp(); }} className="fd-auth-form">
@@ -84,7 +86,7 @@ export default function LoginPage() {
           {message && <div className={`fd-auth-message ${messageIsSuccess ? 'is-success' : 'is-error'}`} role="status">{message}</div>}
         </FundzaCard>
 
-        <p className="fd-auth-legal">By logging in, you agree to Fundza&apos;s student data policy and applicable terms.</p>
+        <p className="fd-auth-legal">By continuing, you agree to Fundza&apos;s student data policy and applicable terms.</p>
         <p className="fd-auth-support"><AppIcon name="shield" size={14} /> Your account is protected by secure authentication.</p>
       </div>
     </main>
