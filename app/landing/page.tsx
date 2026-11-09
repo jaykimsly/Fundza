@@ -4,7 +4,7 @@ import SectionHeader from '@/components/ui/SectionHeader';
 
 export default function LandingPage() {
   return (
-    <main id="main-content" className="fd-landing">
+    <main id="main-content" tabIndex={-1} className="fd-landing">
       <section className="fd-landing-hero">
         <div className="fd-landing-copy">
           <p className="fd-landing-kicker">FUNDZA V2 · YOUR STUDY JOURNEY</p>

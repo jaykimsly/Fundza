@@ -550,15 +550,3 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--fd-brand); wid
 .fd-theme-popover h2 { margin: 0 0 .2rem; font-size: 1rem; }
 .fd-theme-popover p { margin: 0 0 .8rem; color: var(--fd-text-muted); font-size: .8rem; }
 .fd-theme-backdrop { position: fixed; inset: 0; z-index: 55; }
-
-/* ---------- Skip link (keyboard accessibility, WCAG 2.4.1) ----------
- * Hidden off-screen until a keyboard user presses Tab, then lets them jump past the
- * navigation to #main-content. Positioning lives in responsive.css; colours follow the theme. */
-.skip-link {
-  background: var(--fd-brand) !important;
-  color: var(--fd-on-brand) !important;
-  border-radius: var(--fd-radius-md) !important;
-  box-shadow: var(--fd-shadow-md);
-  font-family: var(--fd-font-sans);
-}
-.skip-link:focus { outline: 3px solid var(--fd-brand-light); outline-offset: 2px; }

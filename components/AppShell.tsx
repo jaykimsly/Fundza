@@ -115,6 +115,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   const shell = showNav ? (
     <div className="fd-app-shell">
+      {/* Only where there is navigation to skip past (signed-in pages). */}
+      <a className="skip-link" href="#main-content">Skip to content</a>
       <aside className="fd-desktop-sidebar" aria-label="Fundza navigation">
         <div className="fd-sidebar-inner">
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '.75rem' }}>
@@ -148,7 +150,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             <Link href="/profile" className="fd-topbar-avatar" aria-label="Open profile"><AppIcon name="user" size={18} /></Link>
           </div>
         </div>
-        <main id="main-content">{children}</main>
+        <main id="main-content" tabIndex={-1}>{children}</main>
       </div>
 
       <nav className="fd-mobile-bottom mobile-nav" aria-label="Mobile navigation">
@@ -158,7 +160,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         })}
       </nav>
     </div>
-  ) : <main id="main-content">{children}</main>;
+  ) : <main id="main-content" tabIndex={-1}>{children}</main>;
 
   return shell;
 }

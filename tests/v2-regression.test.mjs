@@ -16,7 +16,7 @@ test('mobile navigation is implemented as a bounded five-item layout', async () 
 
 test('app shell exposes semantic main content and mobile navigation', async () => {
   const shell = await (await import('node:fs/promises')).readFile('components/AppShell.tsx', 'utf8');
-  assert.match(shell, /<main id="main-content">/);
+  assert.match(shell, /<main id="main-content"[^>]*>/);
   assert.match(shell, /aria-label="Mobile navigation"/);
 });
 
