@@ -12,7 +12,7 @@ import AlertsMenu from '@/components/AlertsMenu';
 import { applyTheme, isThemeId, readAppliedTheme } from '@/lib/themes';
 import { currentTerm, nextTerm } from '@/lib/school-calendar';
 
-const PUBLIC_ROUTES = ['/login', '/auth', '/legal', '/landing'];
+const PUBLIC_ROUTES = ['/login', '/auth', '/legal', '/landing', '/privacy', '/terms', '/copyright'];
 const REQUIRED_DOCUMENTS = ['terms', 'privacy', 'copyright', 'legal'] as const;
 
 const primaryLinks = [
