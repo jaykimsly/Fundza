@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
     const sourceContext = context.map((row: any, index: number) => `[SOURCE ${index + 1}] ${row.title} | ${row.source_type} | ${row.subject_name || row.subject_code || ''} | Grade ${row.grade || ''}\n${row.content}`).join('\n\n');
     const prompt = `You are Fundza, a South African school study assistant. Generate exactly 5 multiple-choice questions for ${subject}, topic "${topic}". The learner's current mastery is ${effectiveLevel}%. Target Grade ${effectiveGrade}.\n\nUse the supplied Fundza knowledge when relevant. If it is insufficient, use general subject knowledge but do not pretend it came from a source. Never invent DBE paper provenance. Questions must be educationally valid, have one unambiguously correct answer, and include explanations.\n\nKnowledge context:\n${sourceContext || 'No matching Fundza knowledge was retrieved.'}`;
 
-    const result = await generateJson<{ questions: unknown[] }>(prompt, quizSchema);
+    const result = await generateJson<{ questions: unknown[] }>(prompt, quizSchema, { allowFreeProviders: true });
     return NextResponse.json({ success: true, questions: result.questions, sources: context.map((x: any) => ({ title: x.title, source_type: x.source_type, similarity: x.similarity })) }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (err: any) {
     console.error('Quiz generation error:', err);

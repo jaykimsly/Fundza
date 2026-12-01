@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
+import { apsFromMarks } from '@/lib/student-data';
 import type { School, Grade, SubjectCatalog } from '@/types';
 import AppLoader from '@/components/AppLoader';
 import { Button, Card, FormError, SelectField, TextField } from '@/components/ui';
@@ -79,7 +80,6 @@ export default function SetupPage() {
   const selectedSchoolRecord = schools.find(s => s.id === selectedSchool);
   const toggleSubject = (idx: number) => setStudentSubjects(prev => prev.map((s, i) => i === idx ? { ...s, selected: !s.selected } : s));
   const updateMark = (idx: number, field: 'current' | 'target', value: number) => setStudentSubjects(prev => prev.map((s, i) => i === idx ? { ...s, [field]: Math.min(100, Math.max(0, value)) } : s));
-  const calculateAps = () => studentSubjects.filter(s => s.selected && s.code !== 'LIFE_ORI').reduce((sum, s) => { const p = s.current; let level = 1; if (p >= 80) level = 7; else if (p >= 70) level = 6; else if (p >= 60) level = 5; else if (p >= 50) level = 4; else if (p >= 40) level = 3; else if (p >= 30) level = 2; return sum + level; }, 0);
 
   const schoolStepError = () => {
     if (!name.trim()) return 'Enter your full name.';
@@ -127,7 +127,7 @@ export default function SetupPage() {
   const handleLogout = async () => { await supabase.auth.signOut(); localStorage.clear(); router.push('/login'); };
   if (loading) return <AppLoader message="Preparing your profile..." />;
   const selectedGradeNum = grades.find(g => g.id === selectedGrade)?.grade_number;
-  const aps = calculateAps();
+  const aps = apsFromMarks(studentSubjects.filter(s => s.selected).map(s => ({ code: s.code, percentage: s.current })));
   const selectedCount = studentSubjects.filter(s => s.selected).length;
   const stepNames = ['About you', 'Your subjects', 'Review'];
 

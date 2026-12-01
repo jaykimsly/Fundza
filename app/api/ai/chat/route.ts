@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { generateJson, isAnyAiConfigured } from '@/lib/ai';
+import { generateJson, isGeminiConfigured } from '@/lib/ai';
 import { retrieveKnowledge } from '@/lib/knowledge';
 import { getSupabaseServer } from '@/lib/supabase-server';
 
@@ -17,7 +17,8 @@ export async function POST(request: NextRequest) {
     const supabase = await getSupabaseServer();
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return fail('Please sign in before using the AI tutor.', 'AUTH_REQUIRED', 401);
-    if (!isAnyAiConfigured()) return fail('The AI tutor is not set up yet.', 'NO_API_KEY', 503);
+    // Learner questions stay on Gemini; free providers may train on prompts.
+    if (!isGeminiConfigured()) return fail('The AI tutor is not set up yet.', 'NO_API_KEY', 503);
 
     let body: unknown;
     try { body = await request.json(); } catch { return fail('The request could not be read.', 'INVALID_REQUEST', 400); }

@@ -55,11 +55,15 @@ export function getLevel(percentage: number) {
 }
 
 /** APS: NSC levels of the best six subjects, Life Orientation excluded (max 42). */
-export function calculateAps(subjects: StudentSubjectWithCatalog[]) {
-  return subjects
-    .filter(s => s.subjects_catalog?.code !== 'LIFE_ORI')
-    .map(s => getLevel(Number(s.current_percentage || 0)))
+export function apsFromMarks(marks: { code?: string | null; percentage: number }[]) {
+  return marks
+    .filter(m => m.code !== 'LIFE_ORI')
+    .map(m => getLevel(Number(m.percentage || 0)))
     .sort((a, b) => b - a)
     .slice(0, 6)
     .reduce((sum, level) => sum + level, 0);
+}
+
+export function calculateAps(subjects: StudentSubjectWithCatalog[]) {
+  return apsFromMarks(subjects.map(s => ({ code: s.subjects_catalog?.code, percentage: s.current_percentage })));
 }

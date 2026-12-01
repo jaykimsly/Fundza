@@ -87,8 +87,10 @@ export default function Dashboard() {
   const grade: number | undefined = profile?.grades?.grade_number ?? profile?.grade ?? undefined;
   const bosses = (examDates?.windows || []).slice(0, 4);
   const term = examDates?.term ?? null;
-  const examMode = term?.phase === 'final_exams';
   const myPapers = (examDates?.papers || []).filter((p) => p.mine);
+  // Papers are upcoming only, so exam mode ends after the learner's last paper even while Term 4 runs on.
+  const papersLeft = subjects.length ? myPapers.length > 0 : (examDates?.papers.length ?? 0) > 0;
+  const examMode = term?.phase === 'final_exams' && papersLeft;
   const nextPaper = myPapers[0];
   const paperDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-ZA', { weekday: 'short', day: 'numeric', month: 'short' });
 

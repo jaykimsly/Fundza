@@ -114,16 +114,17 @@ export function isAnyAiConfigured() { return isGeminiConfigured() || configuredC
 export function aiProviderOrder() { return [...(isGeminiConfigured() ? ['Google Gemini'] : []), ...chainProviderNames()]; }
 
 /**
- * Structured JSON generation for content without learner personal data (practice questions,
- * tutor answers, explanations). Tries Gemini first, then each free provider in lib/ai-chain.ts.
+ * Structured JSON generation. Tries Gemini first. Only when `allowFreeProviders` is set does it
+ * fall back to the free providers in lib/ai-chain.ts, which may train on prompts: set it only for
+ * prompts with no learner-written text (e.g. practice questions), never for chat or answers.
  */
-export async function generateJson<T>(input: string, schema: Record<string, unknown>): Promise<T> {
+export async function generateJson<T>(input: string, schema: Record<string, unknown>, { allowFreeProviders = false } = {}): Promise<T> {
   const failures: string[] = [];
   if (isGeminiConfigured()) {
     try { return await generateGeminiJsonInternal<T>(input, schema); }
-    catch (error) { failures.push(`Gemini: ${error instanceof Error ? error.message : String(error)}`); console.warn('[ai] Gemini failed; trying free providers.', error); }
+    catch (error) { failures.push(`Gemini: ${error instanceof Error ? error.message : String(error)}`); console.warn(allowFreeProviders ? '[ai] Gemini failed; trying free providers.' : '[ai] Gemini failed.', error); }
   }
-  if (configuredChainProviders().length) {
+  if (allowFreeProviders && configuredChainProviders().length) {
     const schemaText = JSON.stringify(schema);
     try {
       const { value } = await runOnFreeChain<T>(
