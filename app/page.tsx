@@ -91,6 +91,7 @@ export default function Dashboard() {
   // Papers are upcoming only, so exam mode ends after the learner's last paper even while Term 4 runs on.
   const papersLeft = subjects.length ? myPapers.length > 0 : (examDates?.papers.length ?? 0) > 0;
   const examMode = term?.phase === 'final_exams' && papersLeft;
+  const termLabel = term?.phase === 'final_exams' && !papersLeft ? 'NSC exams finished' : term?.label;
   const nextPaper = myPapers[0];
   const paperDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-ZA', { weekday: 'short', day: 'numeric', month: 'short' });
 
@@ -151,7 +152,7 @@ export default function Dashboard() {
         <div>
           <p className="fd-section-label">Grade {grade ?? '–'}{schoolName ? ` · ${schoolName}` : ''}</p>
           <h1>Welcome back, {firstName}</h1>
-          <p>{term ? `Term ${term.term}, week ${term.week} · ${term.label}. ` : ''}Here&apos;s your mission for today.</p>
+          <p>{term ? `Term ${term.term}, week ${term.week} · ${termLabel}. ` : ''}Here&apos;s your mission for today.</p>
         </div>
       </header>
 
