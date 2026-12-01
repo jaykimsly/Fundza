@@ -24,6 +24,9 @@ type GeminiAvailability = {
 
 let geminiHealthCache: { expiresAt: number; value: GeminiAvailability } | null = null;
 
+// Thinking tokens count towards maxOutputTokens, so the probe needs room to think before it can say OK.
+const GEMINI_HEALTH_MAX_TOKENS = 64;
+
 export function isAiGatewayConfigured() { return gatewayApiKey.length > 20 && !gatewayApiKey.toLowerCase().includes('your-gateway'); }
 export function isGeminiConfigured() { return geminiApiKey.length > 20 && !geminiApiKey.toLowerCase().includes('your-gemini'); }
 export function isGeminiEmbeddingConfigured() { return isGeminiConfigured(); }
@@ -46,31 +49,34 @@ export async function checkGeminiAvailability(): Promise<GeminiAvailability> {
   const ai = geminiClient();
   let primaryError = '';
   try {
-    const response = await ai.models.generateContent({ model: GEMINI_MODEL, contents: 'Reply with the single word OK.', config: { maxOutputTokens: 4, thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } });
+    const response = await ai.models.generateContent({ model: GEMINI_MODEL, contents: 'Reply with the single word OK.', config: { maxOutputTokens: GEMINI_HEALTH_MAX_TOKENS, thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } });
     if (response.text?.trim()) {
       const value: GeminiAvailability = { status: 'available', model: GEMINI_MODEL, fallback_model: GEMINI_FALLBACK_MODEL, checked_at: new Date().toISOString() };
       geminiHealthCache = { expiresAt: now + GEMINI_HEALTH_TTL_MS, value };
       return value;
     }
-    primaryError = 'Primary model returned an empty response';
+    primaryError = `Primary model returned an empty response (finishReason: ${response.candidates?.[0]?.finishReason ?? 'unknown'})`;
   } catch (error: unknown) {
     primaryError = error instanceof Error ? error.message : 'Primary model request failed';
   }
 
   if (GEMINI_FALLBACK_MODEL && GEMINI_FALLBACK_MODEL !== GEMINI_MODEL) {
     try {
-      const response = await ai.models.generateContent({ model: GEMINI_FALLBACK_MODEL, contents: 'Reply with the single word OK.', config: { maxOutputTokens: 4, thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } });
+      const response = await ai.models.generateContent({ model: GEMINI_FALLBACK_MODEL, contents: 'Reply with the single word OK.', config: { maxOutputTokens: GEMINI_HEALTH_MAX_TOKENS, thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } });
       if (response.text?.trim()) {
+        console.warn(`[ai] Gemini health: ${GEMINI_MODEL} failed, ${GEMINI_FALLBACK_MODEL} answered.`, primaryError);
         const value: GeminiAvailability = { status: 'degraded', model: GEMINI_MODEL, fallback_model: GEMINI_FALLBACK_MODEL, checked_at: new Date().toISOString(), error: primaryError };
         geminiHealthCache = { expiresAt: now + GEMINI_HEALTH_TTL_MS, value };
         return value;
       }
+      primaryError = `${primaryError}; fallback returned an empty response (finishReason: ${response.candidates?.[0]?.finishReason ?? 'unknown'})`;
     } catch (error: unknown) {
       const fallbackError = error instanceof Error ? error.message : 'Fallback model request failed';
       primaryError = `${primaryError}; ${fallbackError}`;
     }
   }
 
+  console.warn(`[ai] Gemini health: ${GEMINI_MODEL} and ${GEMINI_FALLBACK_MODEL} both failed.`, primaryError);
   const value: GeminiAvailability = { status: 'offline', model: GEMINI_MODEL, fallback_model: GEMINI_FALLBACK_MODEL, checked_at: new Date().toISOString(), error: primaryError };
   geminiHealthCache = { expiresAt: now + GEMINI_HEALTH_TTL_MS, value };
   return value;
