@@ -11,7 +11,9 @@ export const GEMINI_FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || 'gemin
 export const GEMINI_EMBEDDING_MODEL = process.env.GEMINI_EMBEDDING_MODEL || 'gemini-embedding-001';
 
 const GEMINI_REQUEST_TIMEOUT_MS = 60000;
-const GEMINI_HEALTH_TTL_MS = 30000;
+const GEMINI_HEALTH_TTL_MS = 5 * 60_000;
+// Used when a 429 doesn't say how long to wait.
+const GEMINI_QUOTA_DEFAULT_BACKOFF_MS = 60_000;
 
 
 type GeminiAvailability = {
@@ -24,8 +26,29 @@ type GeminiAvailability = {
 
 let geminiHealthCache: { expiresAt: number; value: GeminiAvailability } | null = null;
 
-// Thinking tokens count towards maxOutputTokens, so the probe needs room to think before it can say OK.
-const GEMINI_HEALTH_MAX_TOKENS = 64;
+// Per server instance: a model that answered 429 is skipped until Google's retryDelay has passed,
+// so requests that are certain to fail don't spend time (or the next day's quota) on Gemini.
+const geminiQuotaResetAt = new Map<string, number>();
+
+function quotaBackoffMs(error: unknown) {
+  const status = isRecord(error) ? error.status : undefined;
+  const message = error instanceof Error ? error.message : '';
+  if (status !== 429 && !message.includes('RESOURCE_EXHAUSTED')) return 0;
+  const retryDelay = /"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/.exec(message);
+  return retryDelay ? Math.ceil(Number(retryDelay[1]) * 1000) : GEMINI_QUOTA_DEFAULT_BACKOFF_MS;
+}
+
+function noteGeminiQuota(model: string, error: unknown) {
+  const backoff = quotaBackoffMs(error);
+  if (!backoff) return;
+  geminiQuotaResetAt.set(model, Date.now() + backoff);
+  geminiHealthCache = null;
+}
+
+function geminiQuotaResetsAt(model: string) {
+  const until = geminiQuotaResetAt.get(model);
+  return until !== undefined && until > Date.now() ? until : null;
+}
 
 export function isAiGatewayConfigured() { return gatewayApiKey.length > 20 && !gatewayApiKey.toLowerCase().includes('your-gateway'); }
 export function isGeminiConfigured() { return geminiApiKey.length > 20 && !geminiApiKey.toLowerCase().includes('your-gemini'); }
@@ -46,37 +69,35 @@ export async function checkGeminiAvailability(): Promise<GeminiAvailability> {
     return value;
   }
 
+  // A model lookup checks the key and model without spending generation quota (20 requests a day
+  // per model on the free tier). Quota exhaustion is known from real requests that answered 429.
   const ai = geminiClient();
-  let primaryError = '';
-  try {
-    const response = await ai.models.generateContent({ model: GEMINI_MODEL, contents: 'Reply with the single word OK.', config: { maxOutputTokens: GEMINI_HEALTH_MAX_TOKENS, thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } });
-    if (response.text?.trim()) {
-      const value: GeminiAvailability = { status: 'available', model: GEMINI_MODEL, fallback_model: GEMINI_FALLBACK_MODEL, checked_at: new Date().toISOString() };
-      geminiHealthCache = { expiresAt: now + GEMINI_HEALTH_TTL_MS, value };
-      return value;
-    }
-    primaryError = `Primary model returned an empty response (finishReason: ${response.candidates?.[0]?.finishReason ?? 'unknown'})`;
-  } catch (error: unknown) {
-    primaryError = error instanceof Error ? error.message : 'Primary model request failed';
+  const probe = async (model: string) => {
+    const resetsAt = geminiQuotaResetsAt(model);
+    if (resetsAt) return `${model}: quota exhausted until ${new Date(resetsAt).toISOString()}`;
+    try { await ai.models.get({ model }); return ''; }
+    catch (error: unknown) { return `${model}: ${error instanceof Error ? error.message : 'model lookup failed'}`; }
+  };
+
+  let primaryError = await probe(GEMINI_MODEL);
+  if (!primaryError) {
+    const value: GeminiAvailability = { status: 'available', model: GEMINI_MODEL, fallback_model: GEMINI_FALLBACK_MODEL, checked_at: new Date().toISOString() };
+    geminiHealthCache = { expiresAt: now + GEMINI_HEALTH_TTL_MS, value };
+    return value;
   }
 
   if (GEMINI_FALLBACK_MODEL && GEMINI_FALLBACK_MODEL !== GEMINI_MODEL) {
-    try {
-      const response = await ai.models.generateContent({ model: GEMINI_FALLBACK_MODEL, contents: 'Reply with the single word OK.', config: { maxOutputTokens: GEMINI_HEALTH_MAX_TOKENS, thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } });
-      if (response.text?.trim()) {
-        console.warn(`[ai] Gemini health: ${GEMINI_MODEL} failed, ${GEMINI_FALLBACK_MODEL} answered.`, primaryError);
-        const value: GeminiAvailability = { status: 'degraded', model: GEMINI_MODEL, fallback_model: GEMINI_FALLBACK_MODEL, checked_at: new Date().toISOString(), error: primaryError };
-        geminiHealthCache = { expiresAt: now + GEMINI_HEALTH_TTL_MS, value };
-        return value;
-      }
-      primaryError = `${primaryError}; fallback returned an empty response (finishReason: ${response.candidates?.[0]?.finishReason ?? 'unknown'})`;
-    } catch (error: unknown) {
-      const fallbackError = error instanceof Error ? error.message : 'Fallback model request failed';
-      primaryError = `${primaryError}; ${fallbackError}`;
+    const fallbackError = await probe(GEMINI_FALLBACK_MODEL);
+    if (!fallbackError) {
+      console.warn(`[ai] Gemini health: ${GEMINI_MODEL} unavailable, ${GEMINI_FALLBACK_MODEL} usable.`, primaryError);
+      const value: GeminiAvailability = { status: 'degraded', model: GEMINI_MODEL, fallback_model: GEMINI_FALLBACK_MODEL, checked_at: new Date().toISOString(), error: primaryError };
+      geminiHealthCache = { expiresAt: now + GEMINI_HEALTH_TTL_MS, value };
+      return value;
     }
+    primaryError = `${primaryError}; ${fallbackError}`;
   }
 
-  console.warn(`[ai] Gemini health: ${GEMINI_MODEL} and ${GEMINI_FALLBACK_MODEL} both failed.`, primaryError);
+  console.warn(`[ai] Gemini health: ${GEMINI_MODEL} and ${GEMINI_FALLBACK_MODEL} both unavailable.`, primaryError);
   const value: GeminiAvailability = { status: 'offline', model: GEMINI_MODEL, fallback_model: GEMINI_FALLBACK_MODEL, checked_at: new Date().toISOString(), error: primaryError };
   geminiHealthCache = { expiresAt: now + GEMINI_HEALTH_TTL_MS, value };
   return value;
@@ -92,7 +113,18 @@ function shouldFallbackModel(error: unknown) {
 }
 
 async function withGeminiFallback<T>(operation: (model: string) => Promise<T>): Promise<T> {
-  try { return await operation(GEMINI_MODEL); } catch (error) { if (GEMINI_MODEL === GEMINI_FALLBACK_MODEL || !shouldFallbackModel(error)) throw error; console.warn(`Gemini model ${GEMINI_MODEL} unavailable; retrying with ${GEMINI_FALLBACK_MODEL}.`); return operation(GEMINI_FALLBACK_MODEL); }
+  const models = (GEMINI_MODEL === GEMINI_FALLBACK_MODEL ? [GEMINI_MODEL] : [GEMINI_MODEL, GEMINI_FALLBACK_MODEL]).filter((model) => !geminiQuotaResetsAt(model));
+  if (!models.length) throw new Error(`Gemini quota exhausted for ${GEMINI_MODEL} and ${GEMINI_FALLBACK_MODEL}`);
+  for (const [index, model] of models.entries()) {
+    try { return await operation(model); }
+    catch (error) {
+      noteGeminiQuota(model, error);
+      const next = models[index + 1];
+      if (!next || !shouldFallbackModel(error)) throw error;
+      console.warn(`Gemini model ${model} unavailable; retrying with ${next}.`);
+    }
+  }
+  throw new Error('Gemini request failed');
 }
 
 function parseJsonResponse<T>(text: string): T {

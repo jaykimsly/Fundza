@@ -59,3 +59,14 @@ test('themes are defined once and match the theme registry', async () => {
     assert.ok(css.includes(`:root[data-theme="${id}"]`), `${id} has tokens in styles/themes.css`);
   }
 });
+
+test('AI health check never spends Gemini generation quota', async () => {
+  const fs = await import('node:fs/promises');
+  const ai = await fs.readFile('lib/ai.ts', 'utf8');
+  const health = ai.slice(ai.indexOf('export async function checkGeminiAvailability'), ai.indexOf('function isRecord'));
+  assert.ok(health.length > 0, 'checkGeminiAvailability must exist');
+  assert.doesNotMatch(health, /generateContent/, 'the health probe must use models.get, not a generation request');
+  const dot = await fs.readFile('components/ServiceStatusDot.tsx', 'utf8');
+  assert.match(dot, /STATUS_POLL_MS = 5 \* 60_000/);
+  assert.match(dot, /visibilityState !== 'visible'/);
+});
