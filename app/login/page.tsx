@@ -11,6 +11,7 @@ export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
   const [otpSent, setOtpSent] = useState(false);
+  const [showCode, setShowCode] = useState(false);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
 
@@ -31,10 +32,10 @@ export default function LoginPage() {
     const address = email.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) { setMessage('Please enter a valid email address.'); return; }
     setLoading(true);
-    // New learners register with the same code: the account is created on first sign-in.
+    // New learners register the same way: the account is created on first sign-in.
     const { error } = await supabase.auth.signInWithOtp({ email: address, options: { shouldCreateUser: true, emailRedirectTo: `${window.location.origin}/auth/callback` } });
     if (error) setMessage(error.message);
-    else { setEmail(address); setOtpSent(true); setMessage('Check your email for your 6-digit code. You can also tap the link in the email.'); }
+    else { setEmail(address); setOtpSent(true); setMessage(''); }
     setLoading(false);
   };
 
@@ -46,8 +47,6 @@ export default function LoginPage() {
     else router.push('/');
     setLoading(false);
   };
-
-  const messageIsSuccess = message.includes('Check your email') || message.includes('sent');
 
   return (
     <main className="fd-shell-content fd-auth-page">
@@ -84,19 +83,27 @@ export default function LoginPage() {
             <form onSubmit={(event) => { event.preventDefault(); void sendOtp(); }} className="fd-auth-form">
               <label htmlFor="email">Email address</label>
               <input id="email" type="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="student@gmail.com" autoComplete="email" />
-              <Button type="submit" block disabled={loading}>{loading ? 'Sending…' : 'Email me a code'}</Button>
+              <Button type="submit" block disabled={loading}>{loading ? 'Sending…' : 'Email me a sign-in link'}</Button>
             </form>
           ) : (
             <form onSubmit={(event) => { event.preventDefault(); void verifyOtp(); }} className="fd-auth-form">
-              <div className="fd-auth-success">Code sent to <strong>{email}</strong></div>
-              <label htmlFor="otp">6-digit login code</label>
-              <input id="otp" type="text" inputMode="numeric" maxLength={6} value={otp} onChange={event => setOtp(event.target.value.replace(/\D/g, ''))} placeholder="123456" autoComplete="one-time-code" className="fd-auth-otp" />
-              <Button type="submit" block disabled={loading}>{loading ? 'Verifying…' : 'Verify & log in'}</Button>
-              <button type="button" className="fd-auth-text-button" onClick={() => { setOtpSent(false); setOtp(''); setMessage(''); }}>Use a different email</button>
+              <div className="fd-auth-success">Sign-in link sent to <strong>{email}</strong></div>
+              {/* PKCE: the link only works in the browser that asked for it, where the verifier is stored. */}
+              <p className="fd-auth-hint">Open the email and tap <strong>Sign in</strong>. Open it on this device, in this browser, or the link won&apos;t work.</p>
+              {showCode ? (
+                <>
+                  <label htmlFor="otp">6-digit login code</label>
+                  <input id="otp" type="text" inputMode="numeric" maxLength={6} value={otp} onChange={event => setOtp(event.target.value.replace(/\D/g, ''))} placeholder="123456" autoComplete="one-time-code" className="fd-auth-otp" />
+                  <Button type="submit" block disabled={loading}>{loading ? 'Verifying…' : 'Verify & log in'}</Button>
+                </>
+              ) : (
+                <button type="button" className="fd-auth-text-button" onClick={() => setShowCode(true)}>Got a 6-digit code instead? Enter it</button>
+              )}
+              <button type="button" className="fd-auth-text-button" onClick={() => { setOtpSent(false); setShowCode(false); setOtp(''); setMessage(''); }}>Use a different email</button>
             </form>
           )}
 
-          {message && <div className={`fd-auth-message ${messageIsSuccess ? 'is-success' : 'is-error'}`} role="status">{message}</div>}
+          {message && <div className="fd-auth-message is-error" role="status">{message}</div>}
         </Card>
 
         <p className="fd-auth-legal">By continuing, you agree to Fundza&apos;s student data policy and applicable terms.</p>
