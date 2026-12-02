@@ -73,7 +73,7 @@ export default function PaperUploadPage() {
           <Link href="/papers" style={{ fontSize: '.9rem' }}>My uploads</Link>
         </div>
         <h1 style={{ marginTop: '.75rem' }}>Upload a past paper</h1>
-        <p style={{ color: '#64748b' }}>Your upload is private by default. You can submit it to Fundza for review and sharing with other learners.</p>
+        <p style={{ color: 'var(--fd-text-muted)' }}>Your upload is private by default. You can submit it to Fundza for review and sharing with other learners.</p>
       </header>
       <form onSubmit={submit} className="card" style={{ display: 'grid', gap: '1rem' }}>
         <label>Grade<select value={grade} onChange={e => setGrade(e.target.value)} disabled={submitting}><option value="10">10</option><option value="11">11</option><option value="12">12</option></select></label>
@@ -81,7 +81,7 @@ export default function PaperUploadPage() {
         <label>Year<input type="number" min="2000" max={new Date().getFullYear() + 1} value={year} onChange={e => setYear(e.target.value)} disabled={submitting} /></label>
         <label>Exam type<select value={examType} onChange={e => setExamType(e.target.value)} disabled={submitting}><option>NSC</option><option>June</option><option>Trial</option><option>Preparatory</option><option>School</option><option>Other</option></select></label>
         <label>Province (optional)<input value={province} onChange={e => setProvince(e.target.value)} placeholder="e.g. Mpumalanga" disabled={submitting} /></label>
-        <fieldset style={{ border: '1px solid #e2e8f0', borderRadius: '10px', padding: '.85rem' }}>
+        <fieldset style={{ border: '1px solid var(--fd-border)', borderRadius: '10px', padding: '.85rem' }}>
           <legend style={{ padding: '0 .35rem', fontWeight: 600 }}>Sharing</legend>
           <div style={{ display: 'grid', gap: '.6rem' }}>
             <label style={{ display: 'flex', gap: '.5rem', alignItems: 'flex-start' }}><input type="radio" name="visibility" value="private" checked={visibility === 'private'} onChange={() => setVisibility('private')} disabled={submitting} /> <span><strong>Private</strong><br /><small>Only you can access this upload.</small></span></label>
@@ -89,10 +89,10 @@ export default function PaperUploadPage() {
           </div>
         </fieldset>
         <label>Question paper<input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={e => setFile(e.target.files?.[0] || null)} disabled={submitting} /></label>
-        {file && <p style={{ fontSize: '.9rem', color: '#475569', overflowWrap: 'anywhere' }}>{file.name}</p>}
+        {file && <p style={{ fontSize: '.9rem', color: 'var(--fd-text-muted)', overflowWrap: 'anywhere' }}>{file.name}</p>}
         <button className="btn" type="submit" disabled={submitting}>{submitting ? 'Uploading…' : visibility === 'fundza' ? 'Submit for review' : 'Save privately'}</button>
-        {status && <p role="status" style={{ color: '#166534' }}>{status}</p>}
-        {error && <p role="alert" style={{ color: '#991b1b' }}>{error}</p>}
+        {status && <p role="status" style={{ color: 'var(--fd-success)' }}>{status}</p>}
+        {error && <p role="alert" style={{ color: 'var(--fd-danger)' }}>{error}</p>}
       </form>
     </main>
   );

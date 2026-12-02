@@ -13,14 +13,10 @@ export default function AuthCallback() {
     let active = true;
 
     const resolveSession = async () => {
-      const code = searchParams.get('code');
-
-      if (code) {
-        const { error } = await supabase.auth.exchangeCodeForSession(code);
-        if (error) {
-          console.error('Auth callback exchange failed:', error.message);
-        }
-      }
+      // The browser client exchanges ?code= itself (detectSessionInUrl), and getSession() waits
+      // for that. Exchanging it again here fails because the PKCE verifier is already used.
+      const authError = searchParams.get('error_description');
+      if (authError) console.error('Auth callback failed:', authError);
 
       const { data: { session } } = await supabase.auth.getSession();
 

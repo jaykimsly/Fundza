@@ -16,6 +16,7 @@
 .fd-auth-form label { color:var(--fd-text); font-size:var(--fd-text-sm); font-weight:700; }
 .fd-auth-form input { margin-bottom:.2rem; }
 .fd-auth-otp { text-align:center; font-size:1.15rem; letter-spacing:.45em; }
+.fd-auth-hint { margin:0; color:var(--fd-text-muted); font-size:var(--fd-text-sm); line-height:1.5; }
 .fd-auth-text-button { min-height:36px; border:0; background:transparent; color:var(--fd-text-muted); cursor:pointer; font-size:var(--fd-text-xs); }
 .fd-auth-text-button:hover { color:var(--fd-brand); }
 .fd-auth-message,.fd-auth-success { padding:.7rem .8rem; border-radius:var(--fd-radius-md); font-size:var(--fd-text-sm); }

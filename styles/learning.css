@@ -15,7 +15,7 @@
 .fd-dark-hero::after { content: ""; position: absolute; width: 280px; height: 280px; top: -150px; right: -80px; border-radius: 50%; background: color-mix(in srgb, var(--fd-brand) 26%, transparent); filter: blur(10px); pointer-events: none; }
 .fd-dark-hero > * { position: relative; z-index: 1; }
 .fd-dark-hero .fd-kicker { color: var(--fd-color-accent-400); }
-.fd-dark-hero h2 { margin: 0; font-size: clamp(1.25rem, 3vw, 1.8rem); letter-spacing: -.035em; }
+.fd-dark-hero h2 { margin: 0; color: #fff; font-size: clamp(1.25rem, 3vw, 1.8rem); letter-spacing: -.035em; }
 .fd-dark-hero p { margin: .45rem 0 0; color: #ccd1dd; font-size: var(--fd-text-sm); max-width: 64ch; }
 .fd-metric-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; }
 .fd-metric-tile { padding: .9rem; border: 1px solid var(--fd-border); border-radius: var(--fd-radius-md); background: var(--fd-surface); box-shadow: var(--fd-shadow-xs); }

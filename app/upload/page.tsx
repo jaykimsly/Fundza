@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import DocumentUploader from '@/components/DocumentUploader';
 import AnalysisResults from '@/components/AnalysisResults';
-import Link from 'next/link';
+import { PageHeader } from '@/components/ui';
 import { useRouter } from 'next/navigation';
 
 export default function UploadPage() {
@@ -17,11 +17,12 @@ export default function UploadPage() {
   }, [router, studentId]);
 
   return (
-    <main className="container">
-      <h1>📄 Review My Report</h1>
-      <p style={{ color: '#64748b', marginBottom: '1.5rem' }}>
-        Upload your report, take a photo, or paste the results so Fundza can help you review your marks and identify what to work on next.
-      </p>
+    <main className="fd-shell-content">
+      <PageHeader
+        eyebrow="Review"
+        title="Add your latest marks"
+        description="Upload a report or marked test, take a photo, or paste the results. Fundza reads the marks, you confirm them, and your plan updates."
+      />
 
       {studentId && (
         <DocumentUploader
@@ -34,13 +35,6 @@ export default function UploadPage() {
       )}
 
       <AnalysisResults analysis={analysis} studentId={studentId} />
-
-      <nav className="nav" aria-label="Main navigation">
-        <Link href="/">Home</Link>
-        <Link href="/study">Study</Link>
-        <Link href="/quiz">Practice</Link>
-        <Link href="/progress">Progress</Link>
-      </nav>
     </main>
   );
 }

@@ -48,3 +48,25 @@ The current application does not require `AI_GATEWAY_API_KEY` for the primary tu
 - Gemini embeddings use `gemini-embedding-001` with 768 output dimensions.
 - Academic report extraction uses direct Gemini multimodal input for supported PDF and image uploads.
 - Server-side request timeouts and transient-model fallback are enabled.
+
+## Free provider chain
+
+Text tasks without learner personal data (practice questions, tutor answers, exam
+explanations) go through `generateJson` in `lib/ai.ts`, which tries providers in order
+and falls back automatically on rate limits, exhausted free quota, outages or retired models:
+
+1. Google Gemini — `GEMINI_API_KEY` (free tier: https://aistudio.google.com/apikey)
+2. Groq — `GROQ_API_KEY` (https://console.groq.com/keys), model `GROQ_MODEL`
+3. OpenRouter free models — `OPENROUTER_API_KEY` (https://openrouter.ai/settings/keys), model `OPENROUTER_MODEL` (only `:free` models are used)
+4. Cerebras — `CEREBRAS_API_KEY` (https://cloud.cerebras.ai), model `CEREBRAS_MODEL`
+5. Vercel AI Gateway — `AI_GATEWAY_API_KEY`, model `AI_MODEL`
+
+Set `AI_PROVIDER_ORDER` (e.g. `groq,openrouter,cerebras,gateway`) to reorder the free providers.
+Free model lists change often: if a configured model is retired, `lib/ai-chain.ts` asks the
+provider for its current models and picks the closest preferred one.
+
+**Privacy:** free tiers may use prompts to improve the provider's models. School reports and
+anything else with learner personal data must not use the chain; report reading stays on
+Gemini only (`lib/report-ai.ts`).
+
+For local development, run the key prompt so keys go straight into `.env.local` (never git or chat).

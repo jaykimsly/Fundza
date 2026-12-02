@@ -74,9 +74,9 @@ export default function AnalysisResults({ analysis, studentId }: Props) {
 
   return (
     <div>
-      <div className="card" style={{ background: '#0f172a', color: 'white' }}>
-        <h2 style={{ color: '#fbbf24', marginBottom: '0.75rem' }}>Review Results</h2>
-        <p style={{ color: '#94a3b8', fontSize: '0.875rem' }}>
+      <div className="card" style={{ background: 'var(--fd-text)', color: 'var(--fd-surface)' }}>
+        <h2 style={{ color: 'var(--fd-warning)', marginBottom: '0.75rem' }}>Review Results</h2>
+        <p style={{ color: 'var(--fd-text-subtle)', fontSize: '0.875rem' }}>
           {analysis.student_name && `${analysis.student_name} • `}
           {analysis.school_name && `${analysis.school_name} • `}
           Grade {analysis.grade || '?'} • {analysis.term || 'Unknown term'}
@@ -84,25 +84,25 @@ export default function AnalysisResults({ analysis, studentId }: Props) {
         
         <div style={{ display: 'flex', gap: '2rem', marginTop: '1rem', flexWrap: 'wrap' }}>
           <div>
-            <p style={{ color: '#94a3b8', fontSize: '0.75rem', textTransform: 'uppercase' }}>Average</p>
+            <p style={{ color: 'var(--fd-text-subtle)', fontSize: '0.75rem', textTransform: 'uppercase' }}>Average</p>
             <p style={{ fontSize: '2rem', fontWeight: 700 }}>{analysis.overall_average || '?'}%</p>
           </div>
           <div>
-            <p style={{ color: '#94a3b8', fontSize: '0.75rem', textTransform: 'uppercase' }}>APS Estimate</p>
+            <p style={{ color: 'var(--fd-text-subtle)', fontSize: '0.75rem', textTransform: 'uppercase' }}>APS Estimate</p>
             <p style={{ fontSize: '2rem', fontWeight: 700 }}>{analysis.aps_estimate || '?'}</p>
           </div>
           <div>
-            <p style={{ color: '#94a3b8', fontSize: '0.75rem', textTransform: 'uppercase' }}>Pass Type</p>
-            <p style={{ fontSize: '1rem', fontWeight: 600, color: analysis.pass_type?.includes('Bachelor') ? '#059669' : '#ca8a04' }}>
+            <p style={{ color: 'var(--fd-text-subtle)', fontSize: '0.75rem', textTransform: 'uppercase' }}>Pass Type</p>
+            <p style={{ fontSize: '1rem', fontWeight: 600, color: analysis.pass_type?.includes('Bachelor') ? 'var(--fd-success)' : 'var(--fd-warning)' }}>
               {analysis.pass_type || 'Unknown'}
             </p>
           </div>
           <div>
-            <p style={{ color: '#94a3b8', fontSize: '0.75rem', textTransform: 'uppercase' }}>Passed/Failed</p>
+            <p style={{ color: 'var(--fd-text-subtle)', fontSize: '0.75rem', textTransform: 'uppercase' }}>Passed/Failed</p>
             <p style={{ fontSize: '1rem', fontWeight: 600 }}>
-              <span style={{ color: '#059669' }}>{analysis.subjects_passed || 0} ✓</span>
-              <span style={{ color: '#64748b', margin: '0 0.25rem' }}>/</span>
-              <span style={{ color: '#dc2626' }}>{analysis.subjects_failed || 0} ✗</span>
+              <span style={{ color: 'var(--fd-success)' }}>{analysis.subjects_passed || 0} ✓</span>
+              <span style={{ color: 'var(--fd-text-muted)', margin: '0 0.25rem' }}>/</span>
+              <span style={{ color: 'var(--fd-danger)' }}>{analysis.subjects_failed || 0} ✗</span>
             </p>
           </div>
         </div>
@@ -110,39 +110,39 @@ export default function AnalysisResults({ analysis, studentId }: Props) {
 
       <div className="card">
         <h3>Summary</h3>
-        <p style={{ color: '#475569', lineHeight: 1.6 }}>{analysis.overall_summary}</p>
+        <p style={{ color: 'var(--fd-text-muted)', lineHeight: 1.6 }}>{analysis.overall_summary}</p>
       </div>
 
       <h2 style={{ marginTop: '1.5rem', marginBottom: '1rem' }}>Extracted Subjects</h2>
       {analysis.subjects?.map((subj: SubjectExtracted, i: number) => (
-        <div key={i} className="card" style={{ borderLeft: `4px solid ${(subj.percentage || 0) >= 50 ? '#059669' : '#dc2626'}` }}>
+        <div key={i} className="card" style={{ borderLeft: `4px solid ${(subj.percentage || 0) >= 50 ? 'var(--fd-success)' : 'var(--fd-danger)'}` }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <h3>{subj.name}</h3>
             <span style={{ fontWeight: 700, fontSize: '1.25rem' }}>
-              {subj.percentage || '?'}% <span style={{ color: '#64748b', fontSize: '0.875rem' }}>(Level {subj.level || '?'})</span>
+              {subj.percentage || '?'}% <span style={{ color: 'var(--fd-text-muted)', fontSize: '0.875rem' }}>(Level {subj.level || '?'})</span>
             </span>
           </div>
-          {subj.comment && <p style={{ color: '#64748b', fontSize: '0.875rem', marginTop: '0.25rem' }}>{subj.comment}</p>}
+          {subj.comment && <p style={{ color: 'var(--fd-text-muted)', fontSize: '0.875rem', marginTop: '0.25rem' }}>{subj.comment}</p>}
           
           {subj.weak_topics && subj.weak_topics.length > 0 && (
             <div style={{ marginTop: '0.5rem' }}>
-              <span style={{ fontSize: '0.75rem', color: '#dc2626', fontWeight: 600 }}>🔴 Weak areas:</span>
-              <span style={{ fontSize: '0.875rem', color: '#475569', marginLeft: '0.5rem' }}>{subj.weak_topics.join(', ')}</span>
+              <span style={{ fontSize: '0.75rem', color: 'var(--fd-danger)', fontWeight: 600 }}>🔴 Weak areas:</span>
+              <span style={{ fontSize: '0.875rem', color: 'var(--fd-text-muted)', marginLeft: '0.5rem' }}>{subj.weak_topics.join(', ')}</span>
             </div>
           )}
           {subj.strong_topics && subj.strong_topics.length > 0 && (
             <div style={{ marginTop: '0.25rem' }}>
-              <span style={{ fontSize: '0.75rem', color: '#059669', fontWeight: 600 }}>🟢 Strong areas:</span>
-              <span style={{ fontSize: '0.875rem', color: '#475569', marginLeft: '0.5rem' }}>{subj.strong_topics.join(', ')}</span>
+              <span style={{ fontSize: '0.75rem', color: 'var(--fd-success)', fontWeight: 600 }}>🟢 Strong areas:</span>
+              <span style={{ fontSize: '0.875rem', color: 'var(--fd-text-muted)', marginLeft: '0.5rem' }}>{subj.strong_topics.join(', ')}</span>
             </div>
           )}
         </div>
       ))}
 
       {analysis.overall_recommendations?.length > 0 && (
-        <div className="card" style={{ background: '#fff7ed', border: '1px solid #fdba74' }}>
+        <div className="card" style={{ background: 'color-mix(in srgb, var(--fd-warning) 10%, var(--fd-surface))', border: '1px solid color-mix(in srgb, var(--fd-warning) 50%, var(--fd-surface))' }}>
           <h3>Recommendations</h3>
-          <ol style={{ paddingLeft: '1.25rem', marginTop: '0.75rem', color: '#7c2d12', lineHeight: 1.8 }}>
+          <ol style={{ paddingLeft: '1.25rem', marginTop: '0.75rem', color: 'var(--fd-warning)', lineHeight: 1.8 }}>
             {analysis.overall_recommendations.map((r: string, i: number) => <li key={i}>{r}</li>)}
           </ol>
         </div>
@@ -150,7 +150,7 @@ export default function AnalysisResults({ analysis, studentId }: Props) {
 
       {studentId && analysis.subjects?.length > 0 && (
         <div className="card" style={{ textAlign: 'center' }}>
-          <p style={{ color: '#64748b', marginBottom: '1rem', fontSize: '0.875rem' }}>
+          <p style={{ color: 'var(--fd-text-muted)', marginBottom: '1rem', fontSize: '0.875rem' }}>
             Save these extracted marks to your profile to update your study plan.
           </p>
           <button

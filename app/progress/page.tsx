@@ -6,24 +6,33 @@ import { useRouter } from 'next/navigation';
 import AppLoader from '@/components/AppLoader';
 import { FundzaBadge, FundzaButton, FundzaCard, Metric, ProgressRing } from '@/components/Phase14Primitives';
 import { calculateAps, getCurrentStudent, getLevel, StudentSubjectWithCatalog } from '@/lib/student-data';
+import { dayKey, practiceDays, type QuizAttempt } from '@/lib/quest';
 import { supabase } from '@/lib/supabase';
 
 interface ProgressRow { topic_id: string | null; attempts: number | null; correct_answers: number | null; percentage: number | null; mastery_level: string | null; last_attempted: string | null; best_percentage: number | null; average_percentage: number | null; }
-type Topic = { id: string; subject_id: string; name: string };
-type Question = { id: string; topic_id: string | null };
 
-const officialPaperLinks = [
-  { title: '2025 November NSC papers', description: 'Official Grade 12 question papers and memoranda for the November NSC sitting.', href: 'https://www.education.gov.za/Curriculum/NationalSeniorCertificate%28NSC%29Examinations/2025NovemberExamPapers.aspx' },
-  { title: '2025 May/June NSC & SC papers', description: 'Official May/June papers and memoranda for the subjects in your profile.', href: 'https://www.education.gov.za/Curriculum/NationalSeniorCertificate%28NSC%29Examinations/2025MayJuneExamPapers.aspx' },
-  { title: 'DBE past-paper archive', description: 'Browse older Grade 12 NSC papers and use them for timed practice.', href: 'https://www.education.gov.za/Curriculum/NationalSeniorCertificate%28NSC%29Examinations/NSCPastExaminationpapers.aspx' },
-];
+function monthGrid(today: Date) {
+  const first = new Date(today.getFullYear(), today.getMonth(), 1);
+  const offset = (first.getDay() + 6) % 7; // Monday first
+  const start = new Date(first);
+  start.setDate(first.getDate() - offset);
+  return Array.from({ length: 35 }, (_, i) => { const d = new Date(start); d.setDate(start.getDate() + i); return d; });
+}
 
+function gapLabel(current: number, target: number) {
+  if (!current) return { text: 'No mark yet', tone: 'warning' as const };
+  const gap = target - current;
+  if (gap <= 0) return { text: 'On target', tone: 'success' as const };
+  return { text: `${gap} pts to target`, tone: gap >= 15 ? 'danger' as const : 'warning' as const };
+}
+
+/** Progress tab: the only place that shows marks against targets, APS and practice history. */
 export default function ProgressPage() {
   const router = useRouter();
   const [subjects, setSubjects] = useState<StudentSubjectWithCatalog[]>([]);
   const [progress, setProgress] = useState<ProgressRow[]>([]);
   const [topicNames, setTopicNames] = useState<Record<string, string>>({});
-  const [questionCounts, setQuestionCounts] = useState<Record<string, number>>({});
+  const [attempts, setAttempts] = useState<QuizAttempt[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -34,28 +43,19 @@ export default function ProgressPage() {
         if (!session) { router.push('/login'); return; }
         if (!student) { router.push('/setup'); return; }
         setSubjects(savedSubjects);
-        const [{ data: progressRows }, { data: topics, error: topicsError }, { data: questions, error: questionsError }] = await Promise.all([
+        const [{ data: progressRows }, { data: attemptRows }] = await Promise.all([
           supabase.from('student_progress').select('topic_id, attempts, correct_answers, percentage, mastery_level, last_attempted, best_percentage, average_percentage').eq('student_id', student.id).order('last_attempted', { ascending: false }),
-          supabase.from('topics').select('id, subject_id, name'),
-          supabase.from('questions').select('id, topic_id'),
+          supabase.from('quiz_attempts').select('score, total_questions, completed_at').eq('student_id', student.id).order('completed_at', { ascending: false }).limit(500),
         ]);
-        if (topicsError) throw topicsError;
-        if (questionsError) throw questionsError;
         if (!active) return;
         const rows = (progressRows ?? []) as ProgressRow[];
         setProgress(rows);
+        setAttempts((attemptRows ?? []) as QuizAttempt[]);
         const topicIds = rows.map(row => row.topic_id).filter((id): id is string => Boolean(id));
         if (topicIds.length) {
           const { data: topicRows } = await supabase.from('topics').select('id, name').in('id', topicIds);
-          setTopicNames(Object.fromEntries(((topicRows ?? []) as Pick<Topic, 'id' | 'name'>[]).map(topic => [topic.id, topic.name])));
+          if (active) setTopicNames(Object.fromEntries(((topicRows ?? []) as { id: string; name: string }[]).map(topic => [topic.id, topic.name])));
         }
-        const topicSubject = new Map(((topics ?? []) as Topic[]).map(topic => [topic.id, topic.subject_id]));
-        const counts: Record<string, number> = {};
-        for (const question of (questions ?? []) as Question[]) {
-          const subjectId = question.topic_id ? topicSubject.get(question.topic_id) : undefined;
-          if (subjectId) counts[subjectId] = (counts[subjectId] ?? 0) + 1;
-        }
-        setQuestionCounts(counts);
       } catch (error) {
         console.error('Progress load error:', error);
       } finally {
@@ -66,30 +66,41 @@ export default function ProgressPage() {
     return () => { active = false; };
   }, [router]);
 
+  const today = useMemo(() => new Date(), []);
+  const marked = subjects.filter(s => Number(s.current_percentage || 0) > 0);
+  const apsSubjects = subjects.filter(s => s.subjects_catalog?.code !== 'LIFE_ORI');
+  const apsReady = apsSubjects.length > 0 && apsSubjects.every(s => Number(s.current_percentage || 0) > 0);
   const currentAps = calculateAps(subjects);
-  const average = subjects.length ? Math.round(subjects.reduce((sum, subject) => sum + Number(subject.current_percentage || 0), 0) / subjects.length) : 0;
-  const targetAverage = subjects.length ? Math.round(subjects.reduce((sum, subject) => sum + Number(subject.target_percentage || 0), 0) / subjects.length) : 0;
-  const mastered = progress.filter(row => row.mastery_level === 'mastered' || Number(row.percentage || 0) >= 80).length;
+  const average = marked.length ? Math.round(marked.reduce((sum, s) => sum + Number(s.current_percentage || 0), 0) / marked.length) : 0;
+  const targetAverage = marked.length ? Math.round(marked.reduce((sum, s) => sum + Number(s.target_percentage || 0), 0) / marked.length) : 0;
+  const onTarget = marked.filter(s => Number(s.current_percentage || 0) >= Number(s.target_percentage || 0)).length;
   const needsWork = progress.filter(row => Number(row.percentage || 0) < 60).slice(0, 5);
-  const totalPracticeQuestions = useMemo(() => Object.values(questionCounts).reduce((sum, count) => sum + count, 0), [questionCounts]);
-  const mastery = targetAverage ? Math.min(100, Math.round((average / targetAverage) * 100)) : average;
+  const days = useMemo(() => practiceDays(attempts), [attempts]);
+  const quizzesDone = attempts.filter(a => a.completed_at).length;
+  const questionsAnswered = attempts.reduce((sum, a) => sum + Number(a.total_questions || 0), 0);
+  const accuracy = questionsAnswered ? Math.round((attempts.reduce((sum, a) => sum + Number(a.score || 0), 0) / questionsAnswered) * 100) : 0;
 
   if (loading) return <AppLoader message="Loading your progress..." />;
 
   return (
     <main className="fd-learning-page">
-      <header className="fd-page-hero"><div className="fd-page-hero-copy"><p className="fd-kicker">PROGRESS MAP</p><h1 className="fd-page-title">See what is improving. See what still needs work.</h1><p className="fd-page-subtitle">Fundza turns marks and practice evidence into a revision map, so study time follows the biggest opportunity instead of whichever chapter happened to be open.</p></div><FundzaButton href="/study">Study weak areas</FundzaButton></header>
+      <header className="fd-page-hero"><div className="fd-page-hero-copy"><p className="fd-kicker">PROGRESS</p><h1 className="fd-page-title">How you&apos;re doing.</h1><p className="fd-page-subtitle">Your marks against your targets, your admission points, and the practice you&apos;ve put in.</p></div><FundzaButton href="/upload" variant="secondary">Add a new mark</FundzaButton></header>
 
-      <section className="fd-dark-hero"><p className="fd-kicker">CURRENT SNAPSHOT</p><h2>{average >= targetAverage && targetAverage ? 'You are at or above your current target average.' : 'Your next gains are visible.'}</h2><p>Track your APS, subject average, mastery and available practice from one place.</p><div className="fd-metric-grid" style={{ marginTop: '1rem' }}><div className="fd-metric-tile"><Metric label="Current APS" value={currentAps} detail="South African APS level total" /></div><div className="fd-metric-tile"><Metric label="Average" value={`${average}%`} detail={`Target average ${targetAverage}%`} /></div><div className="fd-metric-tile"><Metric label="Mastery" value={`${mastery}%`} detail={`${mastered} strong topics`} /></div><div className="fd-metric-tile"><Metric label="Practice bank" value={totalPracticeQuestions} detail="Questions available" /></div></div></section>
+      <section className="fd-dark-hero"><p className="fd-kicker">SNAPSHOT</p><h2>{!marked.length ? 'Add your marks to see your progress.' : onTarget === marked.length ? 'Every marked subject is on target.' : `${onTarget} of ${marked.length} subjects on target.`}</h2><p>APS uses your best six subjects (Life Orientation excluded). Each university programme sets its own minimum.</p><div className="fd-metric-grid" style={{ marginTop: '1rem' }}><div className="fd-metric-tile"><Metric label="APS" value={apsReady ? currentAps : '–'} detail={apsReady ? 'of 42' : 'Needs a mark in every subject'} /></div><div className="fd-metric-tile"><Metric label="Average" value={marked.length ? `${average}%` : '–'} detail={marked.length ? `Target average ${targetAverage}%` : 'No marks yet'} /></div><div className="fd-metric-tile"><Metric label="On target" value={`${onTarget}/${marked.length || subjects.length}`} detail="subjects" /></div><div className="fd-metric-tile"><Metric label="Practice accuracy" value={questionsAnswered ? `${accuracy}%` : '–'} detail={`${questionsAnswered} questions answered`} /></div></div></section>
 
-      <FundzaCard className="fd-panel"><div className="fd-panel-heading"><div><p className="fd-kicker">SUBJECT HEALTH</p><h2>How each subject is tracking</h2><p>Current result versus the target stored in your learner profile.</p></div><ProgressRing value={mastery} size={82} stroke={8} label={`${mastery}% target progress`} /></div><div className="fd-subject-progress-grid">{subjects.map(subject => { const current = Number(subject.current_percentage || 0); const target = Number(subject.target_percentage || 0); const targetProgress = target ? Math.min(100, Math.round((current / target) * 100)) : current; return <article className="fd-subject-progress" key={subject.id}><div className="fd-subject-progress-top"><span className="fd-subject-progress-name">{subject.subjects_catalog?.name || 'Subject'}</span><span className="fd-subject-progress-value">{current}% → {target}%</span></div><div className="fd-progress-track"><span style={{ width: `${targetProgress}%` }} /></div><div className="fd-status-row"><span>Level {getLevel(current)} · {subject.priority}</span><span>{questionCounts[subject.subject_id] ?? 0} practice questions</span></div></article>; })}</div>{!subjects.length ? <div className="fd-empty-card" style={{ marginTop: '.8rem' }}><h3>No subjects saved yet</h3><p>Complete your profile so Fundza can build a useful progress map.</p></div> : null}</FundzaCard>
+      <FundzaCard className="fd-panel"><div className="fd-panel-heading"><div><p className="fd-kicker">SUBJECTS</p><h2>Marks against targets</h2><p>Your latest mark compared with the target in your profile.</p></div>{marked.length ? <ProgressRing value={Math.round((onTarget / marked.length) * 100)} size={82} stroke={8} label={`${onTarget} of ${marked.length} subjects on target`} /> : null}</div><div className="fd-subject-progress-grid">{subjects.map(subject => { const current = Number(subject.current_percentage || 0); const target = Number(subject.target_percentage || 0); const status = gapLabel(current, target); const width = target ? Math.min(100, Math.round((current / target) * 100)) : current; return <article className="fd-subject-progress" key={subject.id}><div className="fd-subject-progress-top"><span className="fd-subject-progress-name">{subject.subjects_catalog?.name || 'Subject'}</span><span className="fd-subject-progress-value">{current ? `${current}%` : '–'} / {target}%</span></div><div className="fd-progress-track"><span style={{ width: `${width}%` }} /></div><div className="fd-status-row"><span>{current ? `Level ${getLevel(current)}` : 'Add a mark'}</span><FundzaBadge tone={status.tone}>{status.text}</FundzaBadge></div></article>; })}</div>{!subjects.length ? <div className="fd-empty-card" style={{ marginTop: '.8rem' }}><h3>No subjects saved yet</h3><p>Complete your profile so Fundza can track your progress.</p></div> : null}</FundzaCard>
 
-      <section className="fd-topic-layout"><FundzaCard className="fd-panel fd-progress-weak-card"><div className="fd-panel-heading"><div><p className="fd-kicker">REVISION PRIORITY</p><h2>Topics needing attention</h2></div><FundzaBadge tone={needsWork.length ? 'danger' : 'success'}>{needsWork.length ? `${needsWork.length} to review` : 'No weak topics'}</FundzaBadge></div>{needsWork.length ? needsWork.map(row => <Link className="fd-weak-row" key={row.topic_id || `${row.last_attempted}-${row.percentage}`} href={row.topic_id ? `/quiz?topic=${encodeURIComponent(row.topic_id)}` : '/quiz'}><strong>{row.topic_id ? topicNames[row.topic_id] || 'Curriculum topic' : 'General practice'}</strong><span>{Number(row.percentage || 0)}%</span></Link>) : <div className="fd-empty-card"><h3>Nothing urgent yet</h3><p>Complete more quizzes and Fundza will surface the topics that need another pass.</p></div>}<FundzaButton href="/study" variant="secondary">Open Study</FundzaButton></FundzaCard>
+      <section className="fd-topic-layout">
+        <FundzaCard className="fd-panel fd-progress-weak-card"><div className="fd-panel-heading"><div><p className="fd-kicker">NEEDS WORK</p><h2>Topics to revisit</h2></div><FundzaBadge tone={needsWork.length ? 'danger' : 'success'}>{needsWork.length ? `${needsWork.length} to review` : 'None yet'}</FundzaBadge></div>{needsWork.length ? needsWork.map(row => <Link className="fd-weak-row" key={row.topic_id || `${row.last_attempted}-${row.percentage}`} href={row.topic_id ? `/quiz?topic=${encodeURIComponent(row.topic_id)}` : '/quiz'}><strong>{row.topic_id ? topicNames[row.topic_id] || 'Curriculum topic' : 'General practice'}</strong><span>{Number(row.percentage || 0)}%</span></Link>) : <div className="fd-empty-card"><h3>Nothing to flag yet</h3><p>As you practise, topics you score under 60% on will show here.</p></div>}</FundzaCard>
 
-        <FundzaCard className="fd-panel fd-soft-panel"><div className="fd-panel-heading"><div><p className="fd-kicker">PRACTICE ENGINE</p><h2>Turn progress into reps</h2><p>Practice by subject, then return here to see whether the numbers move.</p></div></div><div className="fd-status-row"><strong>Practice questions</strong><span>{totalPracticeQuestions}</span></div><div className="fd-status-row"><strong>Mastered topics</strong><span>{mastered}</span></div><div className="fd-status-row"><strong>Topics with evidence</strong><span>{progress.length}</span></div><div style={{ marginTop: '.75rem' }}><FundzaButton href="/quiz">Practice now</FundzaButton></div></FundzaCard>
+        <FundzaCard className="fd-panel"><div className="fd-panel-heading"><div><p className="fd-kicker">PRACTICE HISTORY</p><h2>{today.toLocaleDateString('en-ZA', { month: 'long', year: 'numeric' })}</h2><p>{quizzesDone} quiz{quizzesDone === 1 ? '' : 'zes'} completed · {days.size} day{days.size === 1 ? '' : 's'} practised</p></div></div>
+          <div className="fd-cal" role="grid" aria-label="Days you practised this month">
+            {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => <span key={`${d}${i}`} className="fd-cal-head">{d}</span>)}
+            {monthGrid(today).map((d) => { const key = dayKey(d); const classes = ['fd-cal-day', d.getMonth() !== today.getMonth() ? 'is-muted' : '', days.has(key) ? 'is-practised' : '', key === dayKey(today) ? 'is-today' : ''].filter(Boolean).join(' '); return <span key={key} className={classes}>{d.getDate()}</span>; })}
+          </div>
+          <div className="fd-cal-legend"><span><i /> Practised</span></div>
+        </FundzaCard>
       </section>
-
-      <FundzaCard className="fd-panel"><div className="fd-panel-heading"><div><p className="fd-kicker">OFFICIAL PAPERS</p><h2>Practise with DBE sources</h2><p>Use official papers for timed exam preparation after building the underlying topic skills.</p></div><FundzaBadge tone="brand">DBE</FundzaBadge></div><div className="fd-paper-grid">{officialPaperLinks.map(paper => <a className="fd-paper-card" key={paper.title} href={paper.href} target="_blank" rel="noreferrer"><div><h3>{paper.title}</h3><p className="fd-paper-meta">{paper.description}</p></div><span className="fd-button fd-button-ghost">Open source ↗</span></a>)}</div></FundzaCard>
     </main>
   );
 }

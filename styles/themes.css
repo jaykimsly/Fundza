@@ -1,0 +1,399 @@
+/* Fundza themes
+ * Twelve learner-selectable themes, one per reference design. Each theme only sets tokens
+ * (colour, type, shape, depth, background). Components in styles/theme.css read the tokens,
+ * so every screen stays structurally the same while the look and feel changes.
+ *
+ * Selected with <html data-theme="…"> (see lib/themes.ts). "classroom" is the default.
+ */
+
+/* ---------- 1. Classroom (default) — light education dashboard, purple ---------- */
+:root, :root[data-theme="classroom"] {
+  color-scheme: light;
+  --fd-font-sans: var(--fd-font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --fd-font-heading: var(--fd-font-sans);
+  --fd-heading-weight: 800;
+  --fd-heading-transform: none;
+  --fd-heading-tracking: -0.025em;
+
+  --fd-bg: #f4f2fd;
+  --fd-body-bg: radial-gradient(1200px 520px at 100% -10%, rgba(108, 78, 242, .09), transparent 60%), #f4f2fd;
+  --fd-surface: #ffffff;
+  --fd-surface-soft: #faf9ff;
+  --fd-surface-muted: #f1eefc;
+  --fd-border: #ebe7f8;
+  --fd-border-strong: #d9d3f1;
+  --fd-track: #ece8fb;
+
+  --fd-text: #1c1733;
+  --fd-text-muted: #5f5a77;
+  --fd-text-subtle: #8b86a3;
+
+  --fd-brand: #6c4ef2;
+  --fd-brand-strong: #5a3be0;
+  --fd-brand-light: #8f76ff;
+  --fd-brand-soft: #f2eeff;
+  --fd-brand-ink: #4b2fc9;
+  --fd-on-brand: #ffffff;
+
+  --fd-accent: #ff8a3d;
+  --fd-xp: #f5a524;
+  --fd-streak: #ff6b3d;
+  --fd-success: #16a37a;
+  --fd-warning: #e29a14;
+  --fd-danger: #e5486b;
+  --fd-info: #3b82f6;
+
+  --fd-hero-bg: radial-gradient(420px 260px at 105% -20%, rgba(255,255,255,.22), transparent 65%), radial-gradient(300px 200px at -10% 120%, rgba(255,179,64,.28), transparent 70%), linear-gradient(140deg, #7b5cff, #5a3be0);
+  --fd-on-hero: #ffffff;
+  --fd-sidebar-bg: #ffffff;
+
+  --fd-radius-sm: .75rem;
+  --fd-radius-md: .95rem;
+  --fd-radius-lg: 1.35rem;
+  --fd-radius-xl: 1.75rem;
+  --fd-border-width: 1px;
+  --fd-shadow-xs: 0 1px 2px rgba(48, 30, 120, .05);
+  --fd-shadow-sm: 0 6px 20px rgba(76, 52, 180, .06);
+  --fd-shadow-md: 0 14px 34px rgba(76, 52, 180, .10);
+  --fd-shadow-lg: 0 24px 60px rgba(76, 52, 180, .14);
+  --fd-glow: none;
+}
+
+/* ---------- 2. Cinema — black and red streaming style ---------- */
+:root[data-theme="cinema"] {
+  color-scheme: dark;
+  --fd-font-sans: var(--fd-font-poppins), ui-sans-serif, system-ui, sans-serif;
+  --fd-font-heading: var(--fd-font-sans);
+  --fd-bg: #111014;
+  --fd-body-bg: radial-gradient(900px 500px at 0% 0%, rgba(229, 9, 20, .16), transparent 60%), #111014;
+  --fd-surface: #1b1a1f;
+  --fd-surface-soft: #212026;
+  --fd-surface-muted: #29272e;
+  --fd-border: #2f2d35;
+  --fd-border-strong: #3d3a44;
+  --fd-track: #34313a;
+  --fd-text: #f6f4f6;
+  --fd-text-muted: #b9b5bd;
+  --fd-text-subtle: #8a8690;
+  --fd-brand: #f2283d;
+  --fd-brand-strong: #ff4155;
+  --fd-brand-light: #ff5c6d;
+  --fd-brand-soft: #3a1a20;
+  --fd-brand-ink: #ffb3bb;
+  --fd-accent: #ffb020;
+  --fd-hero-bg: linear-gradient(180deg, rgba(17,16,20,0) 0%, rgba(17,16,20,.6) 100%), radial-gradient(500px 280px at 100% 0%, rgba(255,255,255,.12), transparent 60%), linear-gradient(140deg, #e50914, #7a0710);
+  --fd-sidebar-bg: #161519;
+  --fd-radius-sm: .6rem; --fd-radius-md: .75rem; --fd-radius-lg: 1rem; --fd-radius-xl: 1.25rem;
+  --fd-shadow-sm: 0 8px 24px rgba(0,0,0,.35); --fd-shadow-md: 0 16px 40px rgba(0,0,0,.45); --fd-shadow-lg: 0 24px 60px rgba(0,0,0,.5);
+}
+
+/* ---------- 3. Nebula — deep indigo crypto-wallet style ---------- */
+:root[data-theme="nebula"] {
+  color-scheme: dark;
+  --fd-font-sans: var(--fd-font-poppins), ui-sans-serif, system-ui, sans-serif;
+  --fd-font-heading: var(--fd-font-sans);
+  --fd-bg: #1a1b2e;
+  --fd-body-bg: radial-gradient(700px 400px at 100% 0%, rgba(124, 92, 255, .22), transparent 60%), radial-gradient(600px 400px at 0% 100%, rgba(255, 92, 168, .12), transparent 60%), #1a1b2e;
+  --fd-surface: #24253d;
+  --fd-surface-soft: #2a2b45;
+  --fd-surface-muted: #30314f;
+  --fd-border: #34355a;
+  --fd-border-strong: #43456e;
+  --fd-track: #383a5e;
+  --fd-text: #f2f2fb;
+  --fd-text-muted: #b6b7d4;
+  --fd-text-subtle: #8a8bb0;
+  --fd-brand: #6e66ff;
+  --fd-brand-strong: #8780ff;
+  --fd-brand-light: #9d97ff;
+  --fd-brand-soft: #31305f;
+  --fd-brand-ink: #cbc8ff;
+  --fd-accent: #ff6fae;
+  --fd-hero-bg: radial-gradient(400px 240px at 100% 0%, rgba(255,255,255,.2), transparent 60%), linear-gradient(135deg, #ff8a5c, #ff5ca8 45%, #6e66ff);
+  --fd-sidebar-bg: #202138;
+  --fd-radius-sm: .85rem; --fd-radius-md: 1rem; --fd-radius-lg: 1.5rem; --fd-radius-xl: 2rem;
+  --fd-shadow-sm: 0 10px 28px rgba(8, 8, 30, .35); --fd-shadow-md: 0 18px 44px rgba(8, 8, 30, .45); --fd-shadow-lg: 0 26px 60px rgba(8, 8, 30, .5);
+}
+
+/* ---------- 4. Midnight — dark banking style, electric blue ---------- */
+:root[data-theme="midnight"] {
+  color-scheme: dark;
+  --fd-font-sans: var(--fd-font-inter), ui-sans-serif, system-ui, sans-serif;
+  --fd-font-heading: var(--fd-font-sans);
+  --fd-heading-tracking: -0.03em;
+  --fd-bg: #121318;
+  --fd-body-bg: #121318;
+  --fd-surface: #1b1d24;
+  --fd-surface-soft: #20232b;
+  --fd-surface-muted: #272a33;
+  --fd-border: #2c2f39;
+  --fd-border-strong: #393d49;
+  --fd-track: #30333d;
+  --fd-text: #f3f5f9;
+  --fd-text-muted: #aeb3c0;
+  --fd-text-subtle: #7f8594;
+  --fd-brand: #2f6bff;
+  --fd-brand-strong: #4a80ff;
+  --fd-brand-light: #6b97ff;
+  --fd-brand-soft: #1b2a4d;
+  --fd-brand-ink: #b9cdff;
+  --fd-accent: #ffc23d;
+  --fd-hero-bg: radial-gradient(420px 260px at 100% 0%, rgba(255,255,255,.16), transparent 60%), linear-gradient(140deg, #2f6bff, #1a3fa8);
+  --fd-sidebar-bg: #17191f;
+  --fd-radius-sm: .7rem; --fd-radius-md: .85rem; --fd-radius-lg: 1.15rem; --fd-radius-xl: 1.5rem;
+  --fd-shadow-sm: 0 8px 22px rgba(0,0,0,.3); --fd-shadow-md: 0 16px 38px rgba(0,0,0,.4); --fd-shadow-lg: 0 24px 56px rgba(0,0,0,.45);
+}
+
+/* ---------- 5. Arcane — black with glowing violet runes ---------- */
+:root[data-theme="arcane"] {
+  color-scheme: dark;
+  --fd-font-sans: var(--fd-font-inter), ui-sans-serif, system-ui, sans-serif;
+  --fd-font-heading: var(--fd-font-cinzel), Georgia, serif;
+  --fd-heading-weight: 700;
+  --fd-heading-transform: uppercase;
+  --fd-heading-tracking: .04em;
+  --fd-bg: #0d0b14;
+  --fd-body-bg: radial-gradient(800px 500px at 50% -10%, rgba(168, 85, 247, .22), transparent 60%), repeating-linear-gradient(60deg, rgba(168,85,247,.03) 0 2px, transparent 2px 22px), #0d0b14;
+  --fd-surface: #15121f;
+  --fd-surface-soft: #1a1626;
+  --fd-surface-muted: #221c31;
+  --fd-border: #3b2d5c;
+  --fd-border-strong: #5b4290;
+  --fd-track: #2a2140;
+  --fd-text: #efe9ff;
+  --fd-text-muted: #b9aedb;
+  --fd-text-subtle: #8a7fb0;
+  --fd-brand: #a855f7;
+  --fd-brand-strong: #c084fc;
+  --fd-brand-light: #d8b4fe;
+  --fd-brand-soft: #2a1d47;
+  --fd-brand-ink: #e9d5ff;
+  --fd-accent: #f0abfc;
+  --fd-xp: #c084fc;
+  --fd-hero-bg: radial-gradient(420px 260px at 50% 120%, rgba(216,180,254,.35), transparent 60%), linear-gradient(160deg, #2a1650, #120c22);
+  --fd-sidebar-bg: #110e1a;
+  --fd-radius-sm: .35rem; --fd-radius-md: .45rem; --fd-radius-lg: .6rem; --fd-radius-xl: .8rem;
+  --fd-shadow-sm: 0 0 0 1px rgba(168,85,247,.18), 0 10px 30px rgba(0,0,0,.5);
+  --fd-shadow-md: 0 0 0 1px rgba(168,85,247,.3), 0 0 26px rgba(168,85,247,.18);
+  --fd-shadow-lg: 0 0 40px rgba(168,85,247,.3);
+  --fd-glow: 0 0 18px rgba(192,132,252,.55);
+}
+
+/* ---------- 6. Matcha — soft green café style ---------- */
+:root[data-theme="matcha"] {
+  color-scheme: light;
+  --fd-font-sans: var(--fd-font-nunito), ui-sans-serif, system-ui, sans-serif;
+  --fd-font-heading: var(--fd-font-sans);
+  --fd-heading-weight: 800;
+  --fd-bg: #eef3e2;
+  --fd-body-bg: #eef3e2;
+  --fd-surface: #ffffff;
+  --fd-surface-soft: #f7faef;
+  --fd-surface-muted: #e6efd2;
+  --fd-border: #dbe6c3;
+  --fd-border-strong: #c3d4a0;
+  --fd-track: #dfe9c8;
+  --fd-text: #2f3a17;
+  --fd-text-muted: #5b6b36;
+  --fd-text-subtle: #84935d;
+  --fd-brand: #6b7d2a;
+  --fd-brand-strong: #586a1d;
+  --fd-brand-light: #9ab84b;
+  --fd-brand-soft: #e4efc9;
+  --fd-brand-ink: #4a5a14;
+  --fd-accent: #a7c957;
+  --fd-xp: #c9a227;
+  --fd-hero-bg: linear-gradient(140deg, #a7c957, #6b7d2a);
+  --fd-sidebar-bg: #f8fbf0;
+  --fd-radius-sm: 1rem; --fd-radius-md: 1.25rem; --fd-radius-lg: 1.75rem; --fd-radius-xl: 2.25rem;
+  --fd-shadow-sm: 0 8px 22px rgba(80, 100, 30, .08); --fd-shadow-md: 0 16px 36px rgba(80, 100, 30, .12); --fd-shadow-lg: 0 24px 56px rgba(80, 100, 30, .16);
+}
+
+/* ---------- 7. Mocha — cream and coffee brown ---------- */
+:root[data-theme="mocha"] {
+  color-scheme: light;
+  --fd-font-sans: var(--fd-font-nunito), ui-sans-serif, system-ui, sans-serif;
+  --fd-font-heading: var(--fd-font-sans);
+  --fd-heading-weight: 800;
+  --fd-bg: #f6ecdf;
+  --fd-body-bg: #f6ecdf;
+  --fd-surface: #fffdf9;
+  --fd-surface-soft: #fdf6ec;
+  --fd-surface-muted: #f5e6d3;
+  --fd-border: #ecdcc6;
+  --fd-border-strong: #dcc3a3;
+  --fd-track: #efdfca;
+  --fd-text: #3b2a22;
+  --fd-text-muted: #6e5546;
+  --fd-text-subtle: #9a8070;
+  --fd-brand: #7a5244;
+  --fd-brand-strong: #654034;
+  --fd-brand-light: #d9a273;
+  --fd-brand-soft: #f3e2d0;
+  --fd-brand-ink: #5a372b;
+  --fd-accent: #d9a273;
+  --fd-xp: #d9a273;
+  --fd-hero-bg: linear-gradient(140deg, #d9a273, #7a5244);
+  --fd-sidebar-bg: #fffaf3;
+  --fd-radius-sm: 1rem; --fd-radius-md: 1.25rem; --fd-radius-lg: 1.75rem; --fd-radius-xl: 2.25rem;
+  --fd-shadow-sm: 0 8px 22px rgba(90, 55, 43, .08); --fd-shadow-md: 0 16px 36px rgba(90, 55, 43, .12); --fd-shadow-lg: 0 24px 56px rgba(90, 55, 43, .16);
+}
+
+/* ---------- 8. Zenith — airy lavender light, spaced uppercase headings ---------- */
+:root[data-theme="zenith"] {
+  color-scheme: light;
+  --fd-font-sans: var(--fd-font-inter), ui-sans-serif, system-ui, sans-serif;
+  --fd-font-heading: var(--fd-font-montserrat), ui-sans-serif, system-ui, sans-serif;
+  --fd-heading-weight: 700;
+  --fd-heading-transform: uppercase;
+  --fd-heading-tracking: .08em;
+  --fd-bg: #f3f2f9;
+  --fd-body-bg: linear-gradient(180deg, #f6f5fc, #eceaf6);
+  --fd-surface: #ffffff;
+  --fd-surface-soft: #fafaff;
+  --fd-surface-muted: #f1f0fa;
+  --fd-border: #e6e4f2;
+  --fd-border-strong: #d4d1e8;
+  --fd-track: #e8e6f6;
+  --fd-text: #22213a;
+  --fd-text-muted: #5c5a78;
+  --fd-text-subtle: #8f8ca8;
+  --fd-brand: #6b5cf6;
+  --fd-brand-strong: #5848e6;
+  --fd-brand-light: #9b90ff;
+  --fd-brand-soft: #efecff;
+  --fd-brand-ink: #4d3fd6;
+  --fd-accent: #9b90ff;
+  --fd-hero-bg: radial-gradient(500px 300px at 100% 0%, rgba(255,255,255,.65), transparent 60%), linear-gradient(160deg, #c9c3ff, #8b80f5);
+  --fd-on-hero: #1b1740;
+  --fd-sidebar-bg: #ffffff;
+  --fd-radius-sm: .9rem; --fd-radius-md: 1.1rem; --fd-radius-lg: 1.5rem; --fd-radius-xl: 2rem;
+  --fd-shadow-sm: 0 10px 30px rgba(80, 70, 160, .07); --fd-shadow-md: 0 18px 44px rgba(80, 70, 160, .10); --fd-shadow-lg: 0 26px 64px rgba(80, 70, 160, .14);
+}
+
+/* ---------- 9. Nova — black and gold, spaced uppercase headings ---------- */
+:root[data-theme="nova"] {
+  color-scheme: dark;
+  --fd-font-sans: var(--fd-font-inter), ui-sans-serif, system-ui, sans-serif;
+  --fd-font-heading: var(--fd-font-montserrat), ui-sans-serif, system-ui, sans-serif;
+  --fd-heading-weight: 700;
+  --fd-heading-transform: uppercase;
+  --fd-heading-tracking: .08em;
+  --fd-bg: #0c0c0e;
+  --fd-body-bg: radial-gradient(600px 380px at 100% 0%, rgba(230, 181, 74, .12), transparent 60%), #0c0c0e;
+  --fd-surface: #151517;
+  --fd-surface-soft: #1a1a1d;
+  --fd-surface-muted: #212124;
+  --fd-border: #2a2928;
+  --fd-border-strong: #4a3f27;
+  --fd-track: #2b2a27;
+  --fd-text: #f5f1e8;
+  --fd-text-muted: #bdb5a3;
+  --fd-text-subtle: #877f6e;
+  --fd-brand: #e6b54a;
+  --fd-brand-strong: #f2c55f;
+  --fd-brand-light: #f6d488;
+  --fd-brand-soft: #2c2414;
+  --fd-brand-ink: #f6d488;
+  --fd-on-brand: #1a1307;
+  --fd-accent: #e6b54a;
+  --fd-xp: #e6b54a;
+  --fd-hero-bg: radial-gradient(260px 260px at 85% 30%, rgba(246,212,136,.35), transparent 60%), radial-gradient(160px 160px at 85% 30%, transparent 58%, rgba(246,212,136,.6) 60%, transparent 62%), linear-gradient(160deg, #1d1a12, #0c0c0e);
+  --fd-sidebar-bg: #111113;
+  --fd-radius-sm: .7rem; --fd-radius-md: .9rem; --fd-radius-lg: 1.2rem; --fd-radius-xl: 1.6rem;
+  --fd-shadow-sm: 0 10px 28px rgba(0,0,0,.45); --fd-shadow-md: 0 18px 44px rgba(0,0,0,.55); --fd-shadow-lg: 0 26px 60px rgba(0,0,0,.6);
+  --fd-glow: 0 0 16px rgba(230,181,74,.45);
+}
+
+/* ---------- 10. Pixel Quest — retro arcade study game ---------- */
+:root[data-theme="pixel"] {
+  color-scheme: dark;
+  --fd-font-sans: var(--fd-font-inter), ui-sans-serif, system-ui, sans-serif;
+  --fd-font-heading: var(--fd-font-pixel), ui-monospace, monospace;
+  --fd-heading-weight: 400;
+  --fd-heading-tracking: 0;
+  --fd-bg: #120f2b;
+  --fd-body-bg: radial-gradient(circle at 1px 1px, rgba(255,255,255,.06) 1px, transparent 0) 0 0/18px 18px, #120f2b;
+  --fd-surface: #1c1840;
+  --fd-surface-soft: #221d4d;
+  --fd-surface-muted: #2a245c;
+  --fd-border: #4b3fa0;
+  --fd-border-strong: #7a6bd8;
+  --fd-track: #2f2866;
+  --fd-text: #f4f1ff;
+  --fd-text-muted: #c4bcf5;
+  --fd-text-subtle: #9188cf;
+  --fd-brand: #ff4fd8;
+  --fd-brand-strong: #ff79e3;
+  --fd-brand-light: #ffa0ee;
+  --fd-brand-soft: #3d1f5c;
+  --fd-brand-ink: #ffc2f3;
+  --fd-accent: #3df58f;
+  --fd-xp: #3db8ff;
+  --fd-streak: #ff8a2b;
+  --fd-success: #3df58f;
+  --fd-hero-bg: linear-gradient(180deg, rgba(18,15,43,0) 55%, rgba(18,15,43,.55)), linear-gradient(160deg, #6b2cff, #ff4fd8);
+  --fd-sidebar-bg: #17143a;
+  --fd-radius-sm: 0; --fd-radius-md: 0; --fd-radius-lg: .25rem; --fd-radius-xl: .25rem;
+  --fd-border-width: 2px;
+  --fd-shadow-xs: 2px 2px 0 #000;
+  --fd-shadow-sm: 4px 4px 0 rgba(0,0,0,.55);
+  --fd-shadow-md: 6px 6px 0 rgba(0,0,0,.6);
+  --fd-shadow-lg: 8px 8px 0 rgba(0,0,0,.6);
+}
+
+/* ---------- 11. Pastel — bright white dashboard, blue with pastel accents ---------- */
+:root[data-theme="pastel"] {
+  color-scheme: light;
+  --fd-font-sans: var(--fd-font-dmsans), ui-sans-serif, system-ui, sans-serif;
+  --fd-font-heading: var(--fd-font-sans);
+  --fd-bg: #f5f7fc;
+  --fd-body-bg: radial-gradient(600px 400px at 100% 0%, rgba(255, 182, 193, .18), transparent 60%), radial-gradient(600px 400px at 0% 100%, rgba(173, 216, 255, .22), transparent 60%), #f5f7fc;
+  --fd-surface: #ffffff;
+  --fd-surface-soft: #fbfcff;
+  --fd-surface-muted: #f1f4fb;
+  --fd-border: #e8ecf5;
+  --fd-border-strong: #d5dcec;
+  --fd-track: #e7ecf7;
+  --fd-text: #1f2a44;
+  --fd-text-muted: #5b6785;
+  --fd-text-subtle: #8a94ad;
+  --fd-brand: #1f5eff;
+  --fd-brand-strong: #164be0;
+  --fd-brand-light: #5b8cff;
+  --fd-brand-soft: #eaf0ff;
+  --fd-brand-ink: #1442c4;
+  --fd-accent: #ff8fab;
+  --fd-hero-bg: radial-gradient(260px 200px at 90% 10%, rgba(255,182,193,.55), transparent 60%), radial-gradient(260px 200px at 70% 110%, rgba(255,214,140,.5), transparent 60%), linear-gradient(140deg, #1f5eff, #6a8dff);
+  --fd-sidebar-bg: #ffffff;
+  --fd-radius-sm: .7rem; --fd-radius-md: .85rem; --fd-radius-lg: 1.1rem; --fd-radius-xl: 1.4rem;
+  --fd-shadow-sm: 0 8px 26px rgba(31, 60, 140, .06); --fd-shadow-md: 0 16px 40px rgba(31, 60, 140, .09); --fd-shadow-lg: 0 24px 60px rgba(31, 60, 140, .12);
+}
+
+/* ---------- 12. Elegant Dark — charcoal with violet and coral ---------- */
+:root[data-theme="elegant"] {
+  color-scheme: dark;
+  --fd-font-sans: var(--fd-font-poppins), ui-sans-serif, system-ui, sans-serif;
+  --fd-font-heading: var(--fd-font-sans);
+  --fd-bg: #1d1c26;
+  --fd-body-bg: radial-gradient(600px 400px at 100% 0%, rgba(124, 92, 255, .14), transparent 60%), #1d1c26;
+  --fd-surface: #262532;
+  --fd-surface-soft: #2b2a38;
+  --fd-surface-muted: #322f40;
+  --fd-border: #353343;
+  --fd-border-strong: #464357;
+  --fd-track: #3a374a;
+  --fd-text: #f2f1f7;
+  --fd-text-muted: #b5b2c6;
+  --fd-text-subtle: #8a879c;
+  --fd-brand: #7c5cff;
+  --fd-brand-strong: #9479ff;
+  --fd-brand-light: #ad98ff;
+  --fd-brand-soft: #332b55;
+  --fd-brand-ink: #d6ccff;
+  --fd-accent: #ff7a45;
+  --fd-hero-bg: radial-gradient(260px 220px at 92% 20%, rgba(255,122,197,.55), transparent 62%), linear-gradient(140deg, #7c5cff, #5b3fe0);
+  --fd-sidebar-bg: #22212c;
+  --fd-radius-sm: .75rem; --fd-radius-md: .9rem; --fd-radius-lg: 1.2rem; --fd-radius-xl: 1.6rem;
+  --fd-shadow-sm: 0 10px 26px rgba(0,0,0,.3); --fd-shadow-md: 0 18px 42px rgba(0,0,0,.38); --fd-shadow-lg: 0 26px 60px rgba(0,0,0,.45);
+}

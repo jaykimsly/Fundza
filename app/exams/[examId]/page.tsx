@@ -5,7 +5,7 @@ export default async function ExamPaperPage({ params }: { params: Promise<{ exam
   const { examId } = await params;
   return (
     <main className="container">
-      <div style={{ marginBottom: '1rem' }}><Link href="/exams" style={{ color: '#64748b', textDecoration: 'none' }}>← Back to exams</Link></div>
+      <div style={{ marginBottom: '1rem' }}><Link href="/exams" style={{ color: 'var(--fd-text-muted)', textDecoration: 'none' }}>← Back to exams</Link></div>
       <ExamRunner key={examId} />
     </main>
   );

@@ -5,7 +5,7 @@ export default function TermsPage() {
   return (
     <main className="container" style={{ maxWidth: '850px' }}>
       <article className="card">
-        <p style={{ color: '#64748b', fontSize: '0.8rem' }}>
+        <p style={{ color: 'var(--fd-text-muted)', fontSize: '0.8rem' }}>
           Version {LEGAL_VERSION} • Effective {LEGAL_EFFECTIVE_DATE}
         </p>
 
@@ -61,7 +61,7 @@ export default function TermsPage() {
         <p>Questions regarding these Terms should be directed through the official Fundza contact channel.</p>
 
         <hr />
-        <p style={{ fontSize: '0.85rem', color: '#64748b' }}>
+        <p style={{ fontSize: '0.85rem', color: 'var(--fd-text-muted)' }}>
           Related documents:{' '}
           <Link href="/privacy">Privacy Notice</Link>{' '}
           ·{' '}

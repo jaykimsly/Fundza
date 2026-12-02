@@ -119,29 +119,29 @@ export default function ExamRunner() {
   if (!paper) return null;
 
   if (mode === 'review') {
-    return <section className="card"><h1>{paper.subjects_catalog?.name} · {paper.year}</h1><p style={{ color: '#64748b' }}>Completed attempts for this paper.</p>{attempts.length === 0 ? <p>No completed attempts yet.</p> : attempts.map((item) => <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', padding: '0.75rem 0', borderBottom: '1px solid #e2e8f0' }}><span>{item.mode} · {new Date(item.started_at).toLocaleString()}</span><strong>{item.status === 'submitted' ? `${item.percentage ?? 0}%` : 'In progress'}</strong></div>)}</section>;
+    return <section className="card"><h1>{paper.subjects_catalog?.name} · {paper.year}</h1><p style={{ color: 'var(--fd-text-muted)' }}>Completed attempts for this paper.</p>{attempts.length === 0 ? <p>No completed attempts yet.</p> : attempts.map((item) => <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', padding: '0.75rem 0', borderBottom: '1px solid var(--fd-border)' }}><span>{item.mode} · {new Date(item.started_at).toLocaleString()}</span><strong>{item.status === 'submitted' ? `${item.percentage ?? 0}%` : 'In progress'}</strong></div>)}</section>;
   }
 
   if (attempt?.status === 'submitted') {
-    return <section className="card"><h1>Exam complete</h1><p style={{ fontSize: '2rem', fontWeight: 800 }}>{attempt.percentage ?? 0}%</p><p>{attempt.score_marks ?? 0} / {attempt.total_marks ?? 0} marks</p><p style={{ color: '#64748b' }}>Your score was calculated from the stored marking reference for this paper.</p></section>;
+    return <section className="card"><h1>Exam complete</h1><p style={{ fontSize: '2rem', fontWeight: 800 }}>{attempt.percentage ?? 0}%</p><p>{attempt.score_marks ?? 0} / {attempt.total_marks ?? 0} marks</p><p style={{ color: 'var(--fd-text-muted)' }}>Your score was calculated from the stored marking reference for this paper.</p></section>;
   }
 
-  if (!current) return <section className="card"><h1>No extracted questions yet</h1><p style={{ color: '#64748b' }}>The paper is catalogued, but its question set has not been ingested.</p></section>;
+  if (!current) return <section className="card"><h1>No extracted questions yet</h1><p style={{ color: 'var(--fd-text-muted)' }}>The paper is catalogued, but its question set has not been ingested.</p></section>;
 
   const choices = Array.isArray(current.options) ? current.options : [];
   return (
     <section>
       <div className="card" style={{ marginBottom: '1rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}>
-          <div><strong>{paper.subjects_catalog?.name} · {paper.year}</strong><div style={{ color: '#64748b', fontSize: '0.85rem' }}>{mode === 'take' ? 'Exam conditions' : mode === 'prep' ? 'Guided preparation' : 'Practice'} · Question {index + 1} of {questions.length}</div></div>
+          <div><strong>{paper.subjects_catalog?.name} · {paper.year}</strong><div style={{ color: 'var(--fd-text-muted)', fontSize: '0.85rem' }}>{mode === 'take' ? 'Exam conditions' : mode === 'prep' ? 'Guided preparation' : 'Practice'} · Question {index + 1} of {questions.length}</div></div>
           {mode === 'take' && secondsLeft !== null && <strong aria-label="Time remaining">{formattedTime}</strong>}
         </div>
       </div>
       <article className="card">
-        <p style={{ color: '#64748b', fontSize: '0.85rem' }}>{current.source_question_number ? `Question ${current.source_question_number}` : `Question ${index + 1}`} · {current.marks ?? 0} marks</p>
+        <p style={{ color: 'var(--fd-text-muted)', fontSize: '0.85rem' }}>{current.source_question_number ? `Question ${current.source_question_number}` : `Question ${index + 1}`} · {current.marks ?? 0} marks</p>
         <h1 style={{ fontSize: '1.35rem', lineHeight: 1.45 }}>{current.question_text}</h1>
         {choices.length ? <div style={{ display: 'grid', gap: '0.6rem', marginTop: '1rem' }}>{choices.map((choice: any) => { const label = choice.label ?? ''; const text = choice.text ?? choice.option_text ?? ''; return <button key={label + text} type="button" className="button" style={{ textAlign: 'left' }} onClick={() => setAnswers((prev) => ({ ...prev, [current.id]: label }))} aria-pressed={answer === label}>{label}. {text}</button>; })}</div> : <textarea value={answer} onChange={(event) => setAnswers((prev) => ({ ...prev, [current.id]: event.target.value }))} rows={7} placeholder="Write your answer here…" style={{ width: '100%', marginTop: '1rem', border: '1px solid #cbd5e1', borderRadius: 10, padding: '0.8rem', font: 'inherit' }} />}
-        {feedback[current.id] && mode !== 'take' && <div style={{ marginTop: '1rem', padding: '0.9rem', borderRadius: 10, background: '#f8fafc' }}><strong>{feedback[current.id].is_correct ? 'Correct' : 'Check your answer'}</strong><p>{feedback[current.id].feedback}</p><button className="button" type="button" onClick={explain} disabled={busy}>Explain this answer</button>{explanations[current.id] && <div style={{ marginTop: '0.8rem' }}><p>{explanations[current.id].explanation}</p><ol>{(explanations[current.id].steps || []).map((step: string) => <li key={step}>{step}</li>)}</ol><p><strong>Next tip:</strong> {explanations[current.id].next_tip}</p></div>}</div>}
+        {feedback[current.id] && mode !== 'take' && <div style={{ marginTop: '1rem', padding: '0.9rem', borderRadius: 10, background: 'var(--fd-surface-soft)' }}><strong>{feedback[current.id].is_correct ? 'Correct' : 'Check your answer'}</strong><p>{feedback[current.id].feedback}</p><button className="button" type="button" onClick={explain} disabled={busy}>Explain this answer</button>{explanations[current.id] && <div style={{ marginTop: '0.8rem' }}><p>{explanations[current.id].explanation}</p><ol>{(explanations[current.id].steps || []).map((step: string) => <li key={step}>{step}</li>)}</ol><p><strong>Next tip:</strong> {explanations[current.id].next_tip}</p></div>}</div>}
         {error && <p role="alert" style={{ color: '#b91c1c' }}>{error}</p>}
         <div style={{ display: 'flex', gap: '0.6rem', justifyContent: 'space-between', marginTop: '1.2rem', flexWrap: 'wrap' }}>
           <button className="button" type="button" disabled={!canGoBack || busy} onClick={() => setIndex((value) => value - 1)}>Previous</button>

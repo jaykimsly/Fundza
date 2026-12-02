@@ -34,8 +34,9 @@ export async function POST(request: Request) {
       const paperPayload = {
         catalog_subject_id: subject.id, grade_id: grade.id, year: input.year, exam_type: input.examType, province: input.province || null,
         file_url: input.paperUrl || null, paper_url: input.paperUrl || null, source_name: body.source || 'DBE', source_page_url: input.sourcePageUrl || null,
-        extraction_status: input.questions?.length ? 'ready' : 'pending', verification_status: 'verified', visibility: 'fundza', sharing_status: 'approved',
-        review_status: 'verified', copyright_status: 'unknown', reported: false, is_immutable: true, language: input.language || null, session: input.session || null,
+        extraction_status: input.questions?.length ? 'ready' : 'pending', verification_status: 'unverified', visibility: 'fundza', sharing_status: 'approved',
+        // Imported papers wait for human review; learner routes only show review_status 'verified'.
+        review_status: 'needs_review', copyright_status: 'unknown', reported: false, is_immutable: true, language: input.language || null, session: input.session || null,
         paper_number: input.paperNumber ?? null, duration_minutes: input.durationMinutes ?? null, source_key: sourceKey, provenance_type: 'official-source',
         metadata: { title: input.title || null, source: body.source || 'DBE' },
       };
@@ -44,7 +45,7 @@ export async function POST(request: Request) {
 
       let memoId: string | null = null;
       if (input.memoUrl) {
-        const { data: memo, error: memoError } = await admin.from('paper_memos').upsert({ paper_id: paper.id, language: input.language || '', memo_url: input.memoUrl, source_name: body.source || 'DBE', verification_status: 'verified' }, { onConflict: 'paper_id,language' }).select('id').single();
+        const { data: memo, error: memoError } = await admin.from('paper_memos').upsert({ paper_id: paper.id, language: input.language || '', memo_url: input.memoUrl, source_name: body.source || 'DBE', verification_status: 'unverified' }, { onConflict: 'paper_id,language' }).select('id').single();
         if (memoError) throw memoError;
         memoId = memo.id;
       }
@@ -53,7 +54,7 @@ export async function POST(request: Request) {
       for (const q of input.questions || []) {
         const { data: existing } = await admin.from('questions').select('id').eq('source_paper_id', paper.id).eq('source_question_number', q.questionNumber).maybeSingle();
         let questionId = existing?.id;
-        const values = { question_text: q.questionText, question_type: q.questionType || 'constructed_response', difficulty: q.difficulty || 'medium', options: q.options || [], learning_stage: `grade-${input.gradeNumber}`, source_type: 'official-paper', source_title: input.title || `${subject.name} ${input.year}`, source_year: input.year, source_question_number: q.questionNumber, mark_allocation: q.marks || null, marks: q.marks || null, question_order: q.order ?? null, source_paper_id: paper.id, source_page: q.sourcePage || null, content_kind: 'historical_exam', skill_tags: [], status: 'published', origin: 'official-source' };
+        const values = { question_text: q.questionText, question_type: q.questionType || 'constructed_response', difficulty: q.difficulty || 'medium', options: q.options || [], learning_stage: 'past_paper', source_type: 'past_paper', source_title: input.title || `${subject.name} ${input.year}`, source_year: input.year, source_question_number: q.questionNumber, mark_allocation: q.marks || null, marks: q.marks || null, question_order: q.order ?? null, source_paper_id: paper.id, source_page: q.sourcePage || null, content_kind: 'past_paper', skill_tags: [], status: 'published', origin: 'past_paper' };
         if (questionId) {
           const { error: updateError } = await admin.from('questions').update(values).eq('id', questionId);
           if (updateError) throw updateError;

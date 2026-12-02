@@ -5,6 +5,8 @@ import { getAuthenticatedStudent } from '@/lib/exams/server';
 type Params = { params: Promise<{ id: string }> };
 type Body = { questionId?: string; learnerAnswer?: string };
 
+const MAX_ANSWER_LENGTH = 4000;
+
 const explanationSchema = {
   type: 'object', properties: {
     result: { type: 'string' }, explanation: { type: 'string' }, steps: { type: 'array', items: { type: 'string' } }, next_tip: { type: 'string' },
@@ -17,11 +19,14 @@ export async function POST(request: Request, { params }: Params) {
     if (!student) return Response.json({ error: 'Authentication required' }, { status: 401 });
     const { id } = await params;
     const body = (await request.json()) as Body;
-    if (!body.questionId || !body.learnerAnswer) return Response.json({ error: 'questionId and learnerAnswer are required' }, { status: 400 });
+    if (typeof body.questionId !== 'string' || typeof body.learnerAnswer !== 'string' || !body.learnerAnswer.trim()) return Response.json({ error: 'questionId and learnerAnswer are required' }, { status: 400 });
+    if (body.learnerAnswer.length > MAX_ANSWER_LENGTH) return Response.json({ error: 'Answer is too long' }, { status: 413 });
 
-    const { data: attempt, error: attemptError } = await supabase.from('exam_attempts').select('id,paper_id').eq('id', id).eq('student_id', student.id).maybeSingle();
+    const { data: attempt, error: attemptError } = await supabase.from('exam_attempts').select('id,paper_id,mode,status').eq('id', id).eq('student_id', student.id).maybeSingle();
     if (attemptError) throw attemptError;
     if (!attempt) return Response.json({ error: 'Attempt not found' }, { status: 404 });
+    // Explanations are built from the memo, so a timed attempt must be submitted first.
+    if (attempt.mode === 'take' && attempt.status !== 'submitted') return Response.json({ error: 'Explanations are available after you submit this paper' }, { status: 403 });
 
     const admin = getSupabaseAdmin();
     const [{ data: question, error: qError }, { data: memoAnswer, error: aError }] = await Promise.all([

@@ -7,8 +7,12 @@ import { supabase } from '@/lib/supabase';
 import AppLoader from '@/components/AppLoader';
 import AppIcon from '@/components/AppIcon';
 import ServiceStatusDot from '@/components/ServiceStatusDot';
+import ThemeMenu from '@/components/ThemeMenu';
+import AlertsMenu from '@/components/AlertsMenu';
+import { applyTheme, isThemeId, readAppliedTheme } from '@/lib/themes';
+import { currentTerm, nextTerm } from '@/lib/school-calendar';
 
-const PUBLIC_ROUTES = ['/login', '/auth', '/legal', '/landing'];
+const PUBLIC_ROUTES = ['/login', '/auth', '/legal', '/landing', '/privacy', '/terms', '/copyright'];
 const REQUIRED_DOCUMENTS = ['terms', 'privacy', 'copyright', 'legal'] as const;
 
 const primaryLinks = [
@@ -54,6 +58,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         return;
       }
 
+      // Apply the theme saved on the profile (e.g. first visit on a new device).
+      void supabase.from('students').select('theme').eq('auth_user_id', user.id).maybeSingle().then(({ data }) => {
+        if (data && isThemeId(data.theme) && data.theme !== readAppliedTheme()) applyTheme(data.theme);
+      });
+
       const { data: docs, error: docsError } = await supabase.from('legal_documents').select('document_type, version').eq('required', true);
       if (docsError) {
         console.error('Unable to verify legal compliance', docsError);
@@ -98,16 +107,24 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     return () => subscription.unsubscribe();
   }, [pathname, router]);
 
+  const term = currentTerm();
+  const upcoming = term ? null : nextTerm();
+  const termLabel = term ? `Term ${term.term} · Week ${Math.min(term.week, term.weeks)} of ${term.weeks}` : upcoming ? `Holidays · Term ${upcoming.term} starts ${new Date(`${upcoming.start}T00:00:00`).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' })}` : 'Keep your streak going';
+  const todayLabel = new Date().toLocaleDateString('en-ZA', { weekday: 'long', day: 'numeric', month: 'long' });
+
   if (checkingLegal && !isPublicRoute(pathname)) return <AppLoader message="Checking your account and preparing Fundza..." />;
 
   const shell = showNav ? (
     <div className="fd-app-shell">
+      {/* Only where there is navigation to skip past (signed-in pages). */}
+      <a className="skip-link" href="#main-content">Skip to content</a>
       <aside className="fd-desktop-sidebar" aria-label="Fundza navigation">
         <div className="fd-sidebar-inner">
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '.75rem' }}>
             <Link href="/" className="fd-shell-brand fd-sidebar-brand" aria-label="Fundza home"><span className="fd-shell-logo" aria-hidden="true">F</span><span>Fundza</span></Link>
             <ServiceStatusDot />
           </div>
+          <p className="fd-sidebar-group-label">Learn</p>
           <nav className="fd-sidebar-nav" aria-label="Primary navigation">
             {primaryLinks.map((item) => {
               const active = isActivePath(pathname, item.href);
@@ -115,13 +132,27 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             })}
           </nav>
           <div className="fd-sidebar-spacer" />
+          <div className="fd-sidebar-promo">
+            <strong>{termLabel}</strong>
+            <p>Every practice question earns XP and keeps your streak alive.</p>
+            <Link href="/quiz"><AppIcon name="bolt" size={14} /> Practise now</Link>
+          </div>
           <div className="fd-sidebar-footer"><Link href="/profile"><span className="fd-sidebar-icon" aria-hidden="true"><AppIcon name="user" size={18} /></span><span>Profile & settings</span></Link></div>
         </div>
       </aside>
 
-      <header className="fd-mobile-header"><Link href="/" className="fd-shell-brand" aria-label="Fundza home"><span className="fd-shell-logo" aria-hidden="true">F</span><span>Fundza</span></Link><div style={{ display: 'flex', alignItems: 'center', gap: '.85rem' }}><ServiceStatusDot /><Link href="/profile" className="fd-shell-profile" aria-label="Open profile"><AppIcon name="user" size={17} /></Link></div></header>
+      <header className="fd-mobile-header"><Link href="/" className="fd-shell-brand" aria-label="Fundza home"><span className="fd-shell-logo" aria-hidden="true">F</span><span>Fundza</span></Link><div style={{ display: 'flex', alignItems: 'center', gap: '.6rem' }}><ServiceStatusDot /><AlertsMenu /><ThemeMenu /><Link href="/profile" className="fd-shell-profile" aria-label="Open profile"><AppIcon name="user" size={17} /></Link></div></header>
 
-      <div className="fd-main-frame"><main id="main-content">{children}</main></div>
+      <div className="fd-main-frame">
+        <div className="fd-topbar">
+          <div className="fd-topbar-date"><strong>{todayLabel}</strong>{termLabel}</div>
+          <div className="fd-topbar-actions">
+            <AlertsMenu /><ThemeMenu />
+            <Link href="/profile" className="fd-topbar-avatar" aria-label="Open profile"><AppIcon name="user" size={18} /></Link>
+          </div>
+        </div>
+        <main id="main-content" tabIndex={-1}>{children}</main>
+      </div>
 
       <nav className="fd-mobile-bottom mobile-nav" aria-label="Mobile navigation">
         {mobileLinks.map((item) => {
@@ -130,7 +161,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         })}
       </nav>
     </div>
-  ) : <main id="main-content">{children}</main>;
+  ) : <main id="main-content" tabIndex={-1}>{children}</main>;
 
   return shell;
 }

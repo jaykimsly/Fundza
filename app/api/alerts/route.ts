@@ -1,0 +1,53 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { getSupabaseServer } from '@/lib/supabase-server';
+import { getSupabaseAdmin } from '@/lib/supabase-admin';
+import { learnerContext } from '@/lib/exam-dates';
+import { buildAlerts } from '@/lib/alerts';
+
+export const runtime = 'nodejs';
+
+/** GET: refresh and return the learner's alerts (unread first). */
+export async function GET() {
+  try {
+    const supabase = await getSupabaseServer();
+    const learner = await learnerContext(supabase);
+    if (!learner) return NextResponse.json({ error: 'Sign in to see alerts.' }, { status: 401 });
+
+    const drafts = await buildAlerts(supabase, learner);
+    if (drafts.length) {
+      // Alerts are written by the server only; dedupe_key keeps each one unique per learner.
+      const { error } = await getSupabaseAdmin().from('learner_alerts')
+        .upsert(drafts.map((d) => ({ ...d, student_id: learner.studentId })), { onConflict: 'student_id,dedupe_key', ignoreDuplicates: true });
+      if (error) console.error('alert insert failed', error);
+    }
+
+    const { data } = await supabase.from('learner_alerts')
+      .select('id, kind, title, body, link, due_at, read_at, created_at')
+      .eq('student_id', learner.studentId)
+      .order('read_at', { ascending: true, nullsFirst: true })
+      .order('due_at', { ascending: true })
+      .limit(30);
+    const alerts = data || [];
+    return NextResponse.json({ alerts, unread: alerts.filter((a) => !a.read_at).length }, { headers: { 'Cache-Control': 'no-store' } });
+  } catch (error) {
+    console.error('alerts failed', error);
+    return NextResponse.json({ error: 'Could not load alerts.' }, { status: 500 });
+  }
+}
+
+/** PATCH { ids: string[] } or { all: true }: mark alerts read. */
+export async function PATCH(request: NextRequest) {
+  const supabase = await getSupabaseServer();
+  const learner = await learnerContext(supabase);
+  if (!learner) return NextResponse.json({ error: 'Sign in to see alerts.' }, { status: 401 });
+  const body = await request.json().catch(() => ({}));
+  let query = supabase.from('learner_alerts').update({ read_at: new Date().toISOString() }).eq('student_id', learner.studentId).is('read_at', null);
+  if (!body.all) {
+    const ids = Array.isArray(body.ids) ? body.ids.filter((x: unknown) => typeof x === 'string') : [];
+    if (!ids.length) return NextResponse.json({ error: 'No alerts given.' }, { status: 400 });
+    query = query.in('id', ids);
+  }
+  const { error } = await query;
+  if (error) return NextResponse.json({ error: 'Could not update alerts.' }, { status: 500 });
+  return NextResponse.json({ ok: true });
+}

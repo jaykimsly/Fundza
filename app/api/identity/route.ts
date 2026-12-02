@@ -45,6 +45,12 @@ function validateDimensions(type: string, bytes: Uint8Array) {
   return Boolean(dimensions && dimensions.width >= MIN_DIMENSION && dimensions.height >= MIN_DIMENSION);
 }
 
+// Paths come from a row the learner can write. Only ever sign or delete objects
+// inside the learner's own folder, since the admin client bypasses storage RLS.
+function ownPaths(userId: string, paths: Array<string | null | undefined>) {
+  return paths.filter((path): path is string => typeof path === 'string' && path.startsWith(`${userId}/`) && !path.includes('..'));
+}
+
 async function getStudent(supabase: Awaited<ReturnType<typeof getSupabaseServer>>, userId: string) {
   const { data, error } = await supabase.from('students').select('id').eq('auth_user_id', userId).maybeSingle();
   if (error) throw error;
@@ -64,7 +70,9 @@ export async function GET() {
     if (!data) return NextResponse.json({ identity: null });
 
     const admin = getSupabaseAdmin();
-    const { data: signed, error: signedError } = await admin.storage.from(BUCKET).createSignedUrls([data.photo_one_path, data.photo_two_path], 60 * 60);
+    const paths = [data.photo_one_path, data.photo_two_path];
+    if (ownPaths(user.id, paths).length !== paths.length) return jsonError('Your identity photos need to be uploaded again.', 409);
+    const { data: signed, error: signedError } = await admin.storage.from(BUCKET).createSignedUrls(paths, 60 * 60);
     if (signedError) throw signedError;
     return NextResponse.json({ identity: { photoOneUrl: signed[0]?.signedUrl ?? null, photoTwoUrl: signed[1]?.signedUrl ?? null, updatedAt: data.updated_at } });
   } catch (error) {
@@ -109,7 +117,7 @@ export async function POST(request: Request) {
     const { error: saveError } = await supabase.from('student_identity_photos').upsert({ student_id: student.id, photo_one_path: newPaths[0], photo_two_path: newPaths[1], updated_at: new Date().toISOString() }, { onConflict: 'student_id' });
     if (saveError) throw saveError;
 
-    const oldPaths = previous ? [previous.photo_one_path, previous.photo_two_path].filter(Boolean) : [];
+    const oldPaths = previous ? ownPaths(user.id, [previous.photo_one_path, previous.photo_two_path]) : [];
     if (oldPaths.length) await admin.storage.from(BUCKET).remove(oldPaths);
 
     const { data: signed, error: signedError } = await admin.storage.from(BUCKET).createSignedUrls(newPaths, 60 * 60);

@@ -53,12 +53,12 @@ export default function PapersPage() {
         <div>
           <Link href="/papers/upload" style={{ fontSize: '.9rem' }}>← Upload paper</Link>
           <h1 style={{ margin: '.5rem 0 .25rem' }}>My recent uploads</h1>
-          <p style={{ color: '#64748b', margin: 0 }}>Uploads from the last 5 days. Verified or published papers cannot be changed.</p>
+          <p style={{ color: 'var(--fd-text-muted)', margin: 0 }}>Uploads from the last 5 days. Verified or published papers cannot be changed.</p>
         </div>
       </header>
 
       {loading && <p role="status">Loading your uploads…</p>}
-      {error && <p role="alert" style={{ color: '#991b1b' }}>{error}</p>}
+      {error && <p role="alert" style={{ color: 'var(--fd-danger)' }}>{error}</p>}
       {!loading && !error && papers.length === 0 && <div className="card"><p style={{ margin: 0 }}>No papers uploaded in the last 5 days.</p></div>}
 
       <section aria-label="Recent paper uploads" style={{ display: 'grid', gap: '.75rem' }}>
@@ -67,16 +67,16 @@ export default function PapersPage() {
           return <article key={paper.id} className="card" style={{ display: 'grid', gap: '.5rem' }}>
             <div style={{ minWidth: 0 }}>
               <h2 style={{ fontSize: '1rem', margin: 0, overflowWrap: 'anywhere' }}>{paper.source_name || 'Question paper'}</h2>
-              <p style={{ color: '#64748b', margin: '.35rem 0 0', fontSize: '.9rem' }}>{paper.year} · {paper.exam_type}{paper.province ? ` · ${paper.province}` : ''}</p>
+              <p style={{ color: 'var(--fd-text-muted)', margin: '.35rem 0 0', fontSize: '.9rem' }}>{paper.year} · {paper.exam_type}{paper.province ? ` · ${paper.province}` : ''}</p>
             </div>
             <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap', fontSize: '.8rem' }}>
-              <span style={{ padding: '.35rem .55rem', borderRadius: '999px', background: locked ? '#ecfdf5' : '#eff6ff', color: locked ? '#166534' : '#1d4ed8' }}>{badge(paper)}</span>
-              {paper.page_count ? <span style={{ padding: '.35rem .55rem', borderRadius: '999px', background: '#f8fafc', color: '#475569' }}>{paper.page_count} pages</span> : null}
+              <span style={{ padding: '.35rem .55rem', borderRadius: '999px', background: locked ? 'color-mix(in srgb, var(--fd-success) 10%, var(--fd-surface))' : 'var(--fd-brand-soft)', color: locked ? 'var(--fd-success)' : '#1d4ed8' }}>{badge(paper)}</span>
+              {paper.page_count ? <span style={{ padding: '.35rem .55rem', borderRadius: '999px', background: 'var(--fd-surface-soft)', color: 'var(--fd-text-muted)' }}>{paper.page_count} pages</span> : null}
             </div>
             {locked ? (
-              <p style={{ margin: 0, color: '#475569', fontSize: '.85rem' }}>This paper is locked because it has been verified or published.</p>
+              <p style={{ margin: 0, color: 'var(--fd-text-muted)', fontSize: '.85rem' }}>This paper is locked because it has been verified or published.</p>
             ) : (
-              <p style={{ margin: 0, color: '#475569', fontSize: '.85rem' }}>This upload remains editable while it is private and unverified.</p>
+              <p style={{ margin: 0, color: 'var(--fd-text-muted)', fontSize: '.85rem' }}>This upload remains editable while it is private and unverified.</p>
             )}
           </article>;
         })}

@@ -1,9 +1,9 @@
 'use client';
 
+import { curriculumTerms } from '@/lib/school-calendar';
+
 import { useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import AiQuizGenerator from '@/components/AiQuizGenerator';
 import AppLoader from '@/components/AppLoader';
 import { FundzaBadge, FundzaButton, FundzaCard } from '@/components/Phase14Primitives';
 import { getCurrentStudent, StudentSubjectWithCatalog } from '@/lib/student-data';
@@ -57,7 +57,8 @@ export default function StudyPage() {
         const { data, error } = await supabase.from('topics').select('id, subject_id, name, paper, grade_number, term_number, topic_number, content').eq('subject_id', selected.subject_id).order('term_number', { ascending: true, nullsFirst: false }).order('topic_number', { ascending: true, nullsFirst: false }).order('name');
         if (error) throw error;
         if (cancelled) return;
-        const loadedTopics = (data ?? []) as TopicRow[];
+        // Grade 12 finishes the curriculum in Term 3; Term 4 is final exams, so no Term 4 content.
+        const loadedTopics = ((data ?? []) as TopicRow[]).filter((t) => !t.term_number || !t.grade_number || curriculumTerms(t.grade_number).includes(t.term_number));
         loadedTopics.sort((a, b) => {
           const [aTerm, aNumber, aName] = topicOrder(a);
           const [bTerm, bNumber, bName] = topicOrder(b);
@@ -97,19 +98,18 @@ export default function StudyPage() {
   return (
     <main className="fd-learning-page">
       <header className="fd-page-hero">
-        <div className="fd-page-hero-copy"><p className="fd-kicker">STUDY ARENA</p><h1 className="fd-page-title">Learn the topic, then put it under pressure.</h1><p className="fd-page-subtitle">Move from curriculum material to targeted practice without losing your place. Your subject target stays visible so the work has a reason.</p></div>
-        <FundzaButton href="/quiz">Quick practice</FundzaButton>
+        <div className="fd-page-hero-copy"><p className="fd-kicker">STUDY</p><h1 className="fd-page-title">Learn your topics.</h1><p className="fd-page-subtitle">Work through the CAPS curriculum for each of your subjects, term by term. When a topic makes sense, practise it.</p></div>
       </header>
 
       <FundzaCard className="fd-panel fd-soft-panel">
-        <div className="fd-panel-heading"><div><p className="fd-kicker">MY SUBJECTS</p><h2>Choose your focus</h2><p>Current mark and target travel with the subject.</p></div><FundzaBadge tone="brand">{subjects.length} enrolled</FundzaBadge></div>
-        {subjects.length ? <div className="fd-subject-switcher" role="group" aria-label="My subjects">{subjects.map(subject => <button key={subject.id} type="button" className={`fd-subject-pill${selected?.id === subject.id ? ' is-active' : ''}`} onClick={() => { setSelected(subject); setLoadedSubjectId(null); }} aria-pressed={selected?.id === subject.id}><span>{subject.subjects_catalog?.name}</span><small>{subject.current_percentage}% → {subject.target_percentage}%</small></button>)}</div> : <div className="fd-empty-card"><h3>No subjects saved</h3><p>Complete your learner profile before starting curriculum study.</p><div style={{ marginTop: '.8rem' }}><FundzaButton href="/profile/edit">Set up subjects</FundzaButton></div></div>}
+        <div className="fd-panel-heading"><div><p className="fd-kicker">MY SUBJECTS</p><h2>Choose a subject</h2><p>Pick a subject to see its topics.</p></div><FundzaBadge tone="brand">{subjects.length} subjects</FundzaBadge></div>
+        {subjects.length ? <div className="fd-subject-switcher" role="group" aria-label="My subjects">{subjects.map(subject => <button key={subject.id} type="button" className={`fd-subject-pill${selected?.id === subject.id ? ' is-active' : ''}`} onClick={() => { setSelected(subject); setLoadedSubjectId(null); }} aria-pressed={selected?.id === subject.id}><span>{subject.subjects_catalog?.name}</span></button>)}</div> : <div className="fd-empty-card"><h3>No subjects saved</h3><p>Complete your learner profile before starting curriculum study.</p><div style={{ marginTop: '.8rem' }}><FundzaButton href="/profile/edit">Set up subjects</FundzaButton></div></div>}
       </FundzaCard>
 
       {selected ? <>
         <section className="fd-topic-layout">
           <FundzaCard className="fd-panel">
-            <div className="fd-panel-heading"><div><p className="fd-kicker">CURRICULUM</p><h2>{selected.subjects_catalog?.name}</h2><p>Current {selected.current_percentage}% · target {selected.target_percentage}% · {selected.priority} priority</p></div></div>
+            <div className="fd-panel-heading"><div><p className="fd-kicker">CURRICULUM</p><h2>{selected.subjects_catalog?.name}</h2><p>{topicsLoading ? 'Loading topics…' : `${activeTopics.length} topic${activeTopics.length === 1 ? '' : 's'}${topicGroups.some(([g]) => g.startsWith('Term')) ? ` · ${topicGroups.map(([g]) => g).join(', ')}` : ''}`}</p></div></div>
             {topicsLoading ? <div className="fd-empty-card"><h3>Loading topics…</h3><p>Preparing your curriculum map.</p></div> : null}
             {topicError ? <div className="fd-media-error" role="alert">{topicError}</div> : null}
             {!topicsLoading && !topicError && !topicGroups.length ? <div className="fd-empty-card"><h3>No curriculum topics yet</h3><p>The subject is available for practice, but detailed curriculum material has not been loaded yet.</p></div> : null}
@@ -117,17 +117,12 @@ export default function StudyPage() {
           </FundzaCard>
 
           <FundzaCard className="fd-panel fd-topic-content">
-            {activeTopic ? <><p className="fd-kicker">LEARNING OBJECTIVE</p><h2 className="fd-section-title">{activeTopic.name}</h2><p className="fd-page-subtitle">{activeTopic.paper || 'Curriculum topic'}{activeTopic.term_number ? ` · Term ${activeTopic.term_number}` : ''}</p><div style={{ marginTop: '1rem' }}>{activeTopic.content ? <div className="fd-topic-content-text">{activeTopic.content}</div> : <div className="fd-empty-card"><h3>Study material is not loaded yet</h3><p>This topic exists in the curriculum, but detailed notes are not available yet. Use targeted practice while the knowledge base is populated.</p></div>}</div><div className="fd-action-row"><FundzaButton href={`/quiz?topic=${encodeURIComponent(activeTopic.id)}`}>Practise this topic</FundzaButton><FundzaButton href={`/quiz?subject=${encodeURIComponent(selected.subjects_catalog?.code || '')}`} variant="secondary">Practise subject</FundzaButton></div></> : <div className="fd-empty-card"><h3>Select a topic</h3><p>Your selected subject will show curriculum material here.</p></div>}
+            {activeTopic ? <><p className="fd-kicker">LEARNING OBJECTIVE</p><h2 className="fd-section-title">{activeTopic.name}</h2><p className="fd-page-subtitle">{activeTopic.paper || 'Curriculum topic'}{activeTopic.term_number ? ` · Term ${activeTopic.term_number}` : ''}</p><div style={{ marginTop: '1rem' }}>{activeTopic.content ? <div className="fd-topic-content-text">{activeTopic.content}</div> : <div className="fd-empty-card"><h3>Study material is not loaded yet</h3><p>This topic is in the curriculum, but its notes haven&apos;t been added yet. You can still practise it.</p></div>}</div><div className="fd-action-row"><FundzaButton href={`/quiz?topic=${encodeURIComponent(activeTopic.id)}`}>Practise this topic</FundzaButton><FundzaButton href={`/quiz?subject=${encodeURIComponent(selected.subjects_catalog?.code || '')}`} variant="secondary">Practise subject</FundzaButton></div></> : <div className="fd-empty-card"><h3>Select a topic</h3><p>Your selected subject will show curriculum material here.</p></div>}
           </FundzaCard>
         </section>
 
-        <FundzaCard className="fd-panel">
-          <div className="fd-panel-heading"><div><p className="fd-kicker">ADAPTIVE PRACTICE</p><h2>Generate questions for your current level</h2><p>Practice the active topic or the whole subject, then use Progress to see what changed.</p></div><FundzaBadge tone="warning">AI assisted</FundzaBadge></div>
-          <AiQuizGenerator topic={activeTopic?.name || selected.subjects_catalog?.name || 'General revision'} subject={selected.subjects_catalog?.name || 'Subject'} studentLevel={Number(selected.current_percentage || 0)} />
-        </FundzaCard>
       </> : null}
 
-      <div className="fd-action-row"><FundzaButton href="/quiz">Practice</FundzaButton><FundzaButton href="/upload" variant="secondary">Review a report</FundzaButton><Link href="/progress" className="fd-button fd-button-ghost">View progress →</Link></div>
     </main>
   );
 }

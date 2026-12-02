@@ -28,15 +28,21 @@ textarea {
   transform: translateY(-180%);
   padding: 10px 14px;
   border-radius: 10px;
-  background: var(--ink, #0f172a);
-  color: #fff;
+  background: var(--fd-brand, #5a35e8);
+  color: var(--fd-on-brand, #fff);
+  box-shadow: var(--fd-shadow-md, 0 12px 30px rgba(17, 19, 26, .2));
   text-decoration: none;
   font-weight: 700;
 }
 
+/* Keyboard users: Tab reveals the link, Enter moves focus into the page content. */
 .skip-link:focus {
   transform: translateY(0);
+  outline: 3px solid var(--fd-brand-light, #8b72f5);
+  outline-offset: 2px;
 }
+
+#main-content:focus { outline: none; }
 
 @media (max-width: 639px) {
   body {

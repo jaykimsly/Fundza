@@ -4,6 +4,8 @@ import { getAuthenticatedStudent, scoreAnswer } from '@/lib/exams/server';
 type Params = { params: Promise<{ id: string }> };
 type AnswerBody = { questionId?: string; responseText?: string; selectedOption?: string };
 
+const MAX_ANSWER_LENGTH = 4000;
+
 export async function GET(_request: Request, { params }: Params) {
   try {
     const { supabase, student } = await getAuthenticatedStudent();
@@ -28,6 +30,7 @@ export async function POST(request: Request, { params }: Params) {
     const body = (await request.json()) as AnswerBody;
     const response = (body.responseText ?? body.selectedOption ?? '').trim();
     if (!body.questionId || !response) return Response.json({ error: 'questionId and an answer are required' }, { status: 400 });
+    if (response.length > MAX_ANSWER_LENGTH) return Response.json({ error: 'Answer is too long' }, { status: 413 });
 
     const { data: attempt, error: attemptError } = await supabase.from('exam_attempts').select('id,paper_id,mode,status').eq('id', id).eq('student_id', student.id).maybeSingle();
     if (attemptError) throw attemptError;
@@ -41,8 +44,10 @@ export async function POST(request: Request, { params }: Params) {
     const admin = getSupabaseAdmin();
     const { data: memoAnswer, error: memoError } = await admin.from('question_answers').select('correct_answer,explanation,steps').eq('question_id', body.questionId).maybeSingle();
     if (memoError) throw memoError;
-    const marked = memoAnswer?.correct_answer ? scoreAnswer(response, memoAnswer.correct_answer, Number(question.marks || 1)) : null;
     const reveal = attempt.mode !== 'take';
+    // In take mode, marking happens only on submit. Scoring here would tell the
+    // learner per answer whether it is right, letting them cycle MCQ options.
+    const marked = reveal && memoAnswer?.correct_answer ? scoreAnswer(response, memoAnswer.correct_answer, Number(question.marks || 1)) : null;
     const payload = {
       attempt_id: id,
       question_id: body.questionId,
