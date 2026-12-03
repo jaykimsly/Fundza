@@ -79,11 +79,24 @@ tc('TC-180', { persona: 'P1', date: '2026-11-30', bug: 'B4', title: '"N days pra
   expect((await l.progress()).daysPractised, thisMonth, 'days practised shown under "November 2026"');
 });
 
-tc('TC-181', { persona: 'P1, P2, P3', todo: 'Q10', title: 'a weekly figure (days practised this week) is shown', where: 'app/progress/page.tsx (none)' }, async () => {
-  const l = P1.learner;
-  l.at('2026-11-26T20:00');
-  const p = await l.progress();
-  expect(Object.keys(p).some((k) => /week/i.test(k)), true, 'weekly figure on Progress');
+tc('TC-181', { persona: 'P1, P2, P3', date: '2026-11-26, 2026-11-29', title: 'Progress shows this week (Mon-Sun, SAST): days practised of 7, questions answered and accuracy (0050)', where: 'app/progress/page.tsx; lib/quest.ts:weekPractice' }, async () => {
+  const shown = [];
+  const want = [];
+  for (const [tl, when] of [[P1, '2026-11-26'], [P3, '2026-11-29'], [await timeline('P2'), '2026-11-29']]) {
+    const l = tl.learner;
+    l.at(`${when}T20:00`);
+    const p = await l.progress();
+    // Expected straight from the attempts: SAST days from the Monday of the week up to Sunday.
+    const monday = new Date(`${when}T12:00:00+02:00`);
+    monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+    const days = new Set(Array.from({ length: 7 }, (_, i) => new Date(monday.getTime() + i * 86_400_000).toISOString().slice(0, 10)));
+    const sast = (iso) => new Date(new Date(iso).getTime() + 2 * 3600_000).toISOString().slice(0, 10);
+    const week = l.allAttempts().filter((a) => a.completed_at && days.has(sast(a.completed_at)));
+    const q = week.reduce((s, a) => s + a.total_questions, 0);
+    shown.push(`${tl.learner.id} ${when}: ${p.week.days}/7, ${p.week.questions} q, ${p.week.accuracy}%`);
+    want.push(`${tl.learner.id} ${when}: ${new Set(week.map((a) => sast(a.completed_at))).size}/7, ${q} q, ${q ? Math.round((week.reduce((s, a) => s + a.score, 0) / q) * 100) : null}%`);
+  }
+  expect(shown, want, 'weekly figure on Progress');
 });
 
 tc('TC-182', { persona: 'P1', title: 'accuracy = round(sum(score) / sum(total_questions) × 100)', where: 'app/progress/page.tsx' }, async () => {

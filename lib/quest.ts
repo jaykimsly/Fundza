@@ -66,6 +66,19 @@ export function practiceDaysLastWeek(days: Set<string>, today = new Date()) {
   return practiceDaysThisWeek(days, sunday);
 }
 
+/**
+ * This week's practice (decision 0050), Monday to Sunday in South African time: days practised out of
+ * 7, questions answered and accuracy (null with no questions) over the quizzes completed this week.
+ */
+export function weekPractice(attempts: QuizAttempt[], today = new Date()) {
+  const start = weekStart(today);
+  const keys = new Set(Array.from({ length: 7 }, (_, i) => { const d = new Date(start); d.setDate(start.getDate() + i); return dayKey(d); }));
+  const week = attempts.filter((a) => a.completed_at && keys.has(saDay(a.completed_at)));
+  const questions = week.reduce((sum, a) => sum + Number(a.total_questions || 0), 0);
+  const correct = week.reduce((sum, a) => sum + Number(a.score || 0), 0);
+  return { days: practiceDays(week).size, questions, accuracy: questions ? Math.round((correct / questions) * 100) : null };
+}
+
 /** Practice days and completed quizzes in the month of `today`. */
 export function monthPractice(attempts: QuizAttempt[], days: Set<string>, today = new Date()) {
   const prefix = saDay(today).slice(0, 8);

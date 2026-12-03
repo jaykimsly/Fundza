@@ -115,7 +115,22 @@ test('the calendar counts are this month only, not the whole history', () => {
 
 test('Progress shows the week and month figures, not the all-time day count', () => {
   const src = readFileSync(new URL('../app/progress/page.tsx', import.meta.url), 'utf8');
-  assert.match(src, /practiceDaysThisWeek\(/);
+  assert.match(src, /weekPractice\(attempts, today\)/);
   assert.doesNotMatch(src, /days\.size/);
   assert.doesNotMatch(src, /function monthGrid/);
+});
+
+test('weekPractice: Monday to Sunday in SAST, days of 7, questions and accuracy (decision 0050)', async () => {
+  const { weekPractice } = await import('../lib/quest.ts');
+  const a = (completed_at, score = 7) => ({ score, total_questions: 10, completed_at });
+  const attempts = [
+    a('2026-11-22T21:30:00Z'), // Sun 22 Nov 23:30 SAST: last week
+    a('2026-11-22T22:30:00Z', 5), // Mon 23 Nov 00:30 SAST: this week
+    a('2026-11-25T15:00:00Z', 9), a('2026-11-25T16:00:00Z', 6),
+    a('2026-11-29T21:00:00Z', 10), // Sun 29 Nov 23:00 SAST
+    a('2026-11-29T22:30:00Z'), // Mon 30 Nov: next week
+    { score: 3, total_questions: 10, completed_at: null },
+  ];
+  assert.deepEqual(weekPractice(attempts, new Date('2026-11-26T10:00:00+02:00')), { days: 3, questions: 40, accuracy: 75 });
+  assert.deepEqual(weekPractice([], new Date('2026-11-26T10:00:00+02:00')), { days: 0, questions: 0, accuracy: null });
 });

@@ -400,7 +400,7 @@ export class Learner {
 
 const PROGRESS_START = 'const today = useToday();';
 const PROGRESS_END = 'const accuracy = questionsAnswered';
-const PROGRESS_RESULTS = ['today', 'days', 'month', 'thisWeek', 'lastWeek', 'questionsAnswered', 'accuracy'];
+const PROGRESS_RESULTS = ['today', 'days', 'month', 'week', 'lastWeek', 'questionsAnswered', 'accuracy'];
 
 export function schoolYearState(now, grade) {
   const term = currentTerm(now);
