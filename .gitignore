@@ -43,3 +43,11 @@ env.local*
 .env*
 env.local*
 .env*
+
+# learner-journey replay (npm run journey:simulate / test:journey); daily timelines over 1 MB stay local
+/tests/journey/output/results.jsonl
+/tests/journey/output/summary.md
+/tests/journey/output/screens/
+/tests/journey/output/P1.json
+/tests/journey/output/P2.json
+/tests/journey/output/E4.json
