@@ -137,6 +137,16 @@ export default function RolloverDialog({ student, onDone }: { student: { id: str
     onDone();
   };
 
+  // "Change answer" removes the saved answer, so a reload asks the question again instead of resuming.
+  const back = async () => {
+    setBusy(true); setError('');
+    const { error: backError } = await supabase.rpc('withdraw_rollover_answer', { p_year: prompt.year });
+    setBusy(false);
+    // Before migration 20261203160000 the answer stays saved, as it did before; the question still shows now.
+    if (backError && !isMissingSchema(backError)) { console.error('Rollover change answer failed', backError); setError(rolloverErrorMessage(backError, 'ask')); return; }
+    setPrompt({ ...prompt, step: 'ask', toGrade: null, passed: null });
+  };
+
   return (
     <RolloverDialogView
       prompt={prompt}
@@ -146,7 +156,7 @@ export default function RolloverDialog({ student, onDone }: { student: { id: str
       onAnswer={(passed) => void answer(passed)}
       onToggle={(id) => setSubjects((prev) => prev.map((s) => (s.subject_id === id ? { ...s, selected: !s.selected } : s)))}
       onSave={() => void save()}
-      onBack={() => { setError(''); setPrompt({ ...prompt, step: 'ask', toGrade: null, passed: null }); }}
+      onBack={() => void back()}
     />
   );
 }

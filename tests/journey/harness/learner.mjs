@@ -13,7 +13,7 @@ import {
   ACADEMIC_YEARS, PUBLIC_HOLIDAYS, SCHOOL_HOLIDAYS, calendarStatus, currentTerm, formatDay, formatShortDay, holidayOn,
   defaultUploadTerm, gradeYearChoice, isSchoolDay, matricStage, nextTerm, schoolYear, signUpSchoolYear, yearEndExamsDone,
 } from '../../../lib/school-calendar.ts';
-import { carryOverSubjects, festiveBreak, gradeInSchoolYear, holidayStudyDays, rolloverPrompt } from '../../../lib/school-progress.ts';
+import { carryOverSubjects, rolloverErrorMessage, festiveBreak, gradeInSchoolYear, holidayStudyDays, rolloverPrompt } from '../../../lib/school-progress.ts';
 import { isMissingSchema } from '../../../lib/schema-guard.ts';
 import { msUntilNextSaDay } from '../../../lib/sa-date.ts';
 import * as questLib from '../../../lib/quest.ts';
@@ -234,6 +234,18 @@ export class Learner {
     });
     this.note('rollover-saved', { year: prompt.year, grade: prompt.toGrade, passed: prompt.passed, subjects: chosen.map((s) => s.name), error: error?.message ?? null });
     return { shown, prompt, picker, saved: !error, chosen: chosen.map((s) => s.name) };
+  }
+
+  /** "Change answer" on the subject step: the dialog's `back` handler, evaluated from components/RolloverDialog.tsx. */
+  async changeAnswer(when) {
+    this.at(when);
+    const prompt = this.rolloverState();
+    const box = { prompt, error: '' };
+    const { code } = slice('components/RolloverDialog.tsx', 'const back = async () => {', "setPrompt({ ...prompt, step: 'ask', toGrade: null, passed: null });", { suffix: '\n};\nawait back();' });
+    const run = new (Object.getPrototypeOf(async () => {}).constructor)('supabase', 'prompt', 'setBusy', 'setError', 'setPrompt', 'isMissingSchema', 'rolloverErrorMessage', code);
+    await run(this.client, prompt, () => {}, (e) => { box.error = e; }, (p) => { box.prompt = p; }, isMissingSchema, rolloverErrorMessage);
+    this.note('rollover-change-answer', { year: prompt?.year, error: box.error || null });
+    return box;
   }
 
   setFestivePrefs(prefs) { writeFestivePrefs(this.studentId, { ...readFestivePrefs(this.studentId), ...prefs }); }

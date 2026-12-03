@@ -9,8 +9,9 @@
  * - No RLS: every query is already filtered by student_id in the code under test, and the signed-in
  *   learner is the only learner in a persona's database. RLS and grants are checked separately on a
  *   throwaway local Postgres (tests/journey/db).
- * - `confirm_enrolment` and `answer_rollover` are JavaScript mirrors of the SQL functions in
- *   migration 20261203130000 (same checks, same error codes). The SQL itself runs in tests/journey/db.
+ * - `confirm_enrolment`, `answer_rollover` and `withdraw_rollover_answer` are JavaScript mirrors of
+ *   the SQL functions in migrations 20261203130000 and 20261203160000 (same checks, same error
+ *   codes). The SQL itself runs in tests/journey/db.
  * - Unique keys come from the migrations (enrolments pk, report_prompt_snoozes pk, learner_alerts
  *   (student_id, dedupe_key)).
  */
@@ -280,6 +281,15 @@ const RPCS = {
     const existing = enrolments.find((e) => e.student_id === studentId && e.academic_year === p_year);
     if (existing) Object.assign(existing, { grade: p_grade, grade_id: grade.id, passed: p_passed, source: 'rollover', updated_at: now });
     else enrolments.push({ student_id: studentId, academic_year: p_year, grade: p_grade, grade_id: grade.id, passed: p_passed, confirmed_at: null, source: 'rollover', created_at: now, updated_at: now });
+    return { data: null, error: null };
+  },
+
+  withdraw_rollover_answer(db, studentId, { p_year }) {
+    if (!studentId) return err('42501', 'No learner profile for this user');
+    if (p_year !== schoolYearOf(db, sastDay(new Date()))) return err('22023', 'Only the current school year can be changed');
+    const enrolments = rowsOf(db, 'enrolments');
+    if (enrolments.some((e) => e.student_id === studentId && e.academic_year === p_year && e.confirmed_at)) return err('22023', 'This school year is already confirmed');
+    db.tables.enrolments = enrolments.filter((e) => !(e.student_id === studentId && e.academic_year === p_year && !e.confirmed_at && e.source === 'rollover'));
     return { data: null, error: null };
   },
 };

@@ -187,12 +187,25 @@ tc('TC-079', { persona: 'P2', title: 'a skipped school year still gets its enrol
   expect(l.db.tables.enrolments.map((e) => e.academic_year).sort(), [2025, 2026, 2027], 'enrolment years');
 });
 
-tc('TC-080', { persona: 'P2', title: '"Change answer" then reload shows the question again, not the old answer', bug: 'B16', where: 'components/RolloverDialog.tsx onBack (no write)' }, async () => {
+tc('TC-080', { persona: 'P2', title: '"Change answer" then reload shows the question again, not the old answer', bug: 'B16', where: 'components/RolloverDialog.tsx back; withdraw_rollover_answer (migration 20261203160000)' }, async () => {
   const l = await grade11In2027('TC080');
   await l.rollover('2027-01-13T07:05', { passed: true, stopAfterAnswer: true });
-  const onBack = rawSlice('components/RolloverDialog.tsx', 'onBack={() =>', 'onBack={() =>');
-  given(!/rpc|supabase/.test(onBack), 'onBack makes no write (read from the source)');
+  given(l.rolloverState()?.step === 'subjects', 'answered, on the subject step');
+  const back = await l.changeAnswer('2027-01-13T07:06');
+  given(!back.error && back.prompt?.step === 'ask', `"Change answer" shows the question (${back.error})`);
   expect(l.rolloverState()?.step, 'ask', 'after "Change answer" and a reload');
+  if (dbAvailable) {
+    // The SQL: the learner's unconfirmed answer is removed; a confirmed year is refused; anon cannot run it.
+    const y = year();
+    const answer = `${SEED} update public.students set created_at = '2025-02-01T08:00:00Z', grade = 10, grade_id = '20000000-0000-4000-8000-000000000010' where id = '${STUDENT_A}';
+      insert into public.enrolments (student_id, academic_year, grade, source, confirmed_at) values ('${STUDENT_A}', ${y - 1}, 10, 'backfill', now()), ('${STUDENT_A}', ${y}, 11, 'rollover', null), ('${STUDENT_B}', ${y}, 11, 'rollover', null);`;
+    const r = psqlTry(`${answer}${as(USER_A)} select public.withdraw_rollover_answer(${y}); reset role; select string_agg(student_id::text || ':' || academic_year, ',' order by student_id, academic_year) from public.enrolments where academic_year = ${y}`);
+    expect(r.out.split('\n').pop(), `${STUDENT_B}:${y}`, 'local Postgres: rows left for this year (only the other learner\'s)');
+    const confirmed = psqlTry(`${answer} update public.enrolments set confirmed_at = now() where student_id = '${STUDENT_A}' and academic_year = ${y}; ${as(USER_A)} select public.withdraw_rollover_answer(${y})`);
+    expect(/already confirmed/.test(confirmed.error || ''), true, `confirmed year: "${confirmed.error?.split('\n')[0]}"`);
+    const anon = psqlTry(`${answer}${asAnon} select public.withdraw_rollover_answer(${y})`);
+    expect(/permission denied for function withdraw_rollover_answer/.test(anon.error || ''), true, `anon: "${anon.error?.split('\n')[0]}"`);
+  }
 });
 
 tc('TC-081', { persona: 'P1', title: 'profile edit updates this year\'s enrolment only when a confirmed row exists', where: 'app/profile/edit/page.tsx save' }, async () => {
