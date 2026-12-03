@@ -12,6 +12,7 @@ import AlertsMenu from '@/components/AlertsMenu';
 import { applyTheme, isThemeId, readAppliedTheme } from '@/lib/themes';
 import { loadEnrolmentYears, type EnrolmentYear } from '@/lib/enrolment-history';
 import { calendarStatus, currentTerm, formatDay, formatShortDay, matricStage, nextTerm } from '@/lib/school-calendar';
+import { ownPapersDone, type ExamDates } from '@/lib/exam-dates';
 
 const PUBLIC_ROUTES = ['/login', '/auth', '/legal', '/landing', '/privacy', '/terms', '/copyright'];
 const REQUIRED_DOCUMENTS = ['terms', 'privacy', 'copyright', 'legal'] as const;
@@ -40,7 +41,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [checkingLegal, setCheckingLegal] = useState(true);
   const [showNav, setShowNav] = useState(false);
-  const [learner, setLearner] = useState<{ grade: number | null; joinedAt: string | null; enrolments: EnrolmentYear[] | null } | null>(null);
+  const [learner, setLearner] = useState<{ grade: number | null; joinedAt: string | null; enrolments: EnrolmentYear[] | null; papersDone: boolean } | null>(null);
   const isLegalRoute = useMemo(() => pathname === '/legal' || pathname.startsWith('/legal/'), [pathname]);
 
   useEffect(() => {
@@ -68,7 +69,15 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           const gradeNumber = Array.isArray(grades) ? grades[0]?.grade_number : grades?.grade_number;
           // Enrolments tell a matric who wrote this year's NSC from one who just moved up to Grade 12.
           const enrolments = await loadEnrolmentYears(supabase, data.id);
-          if (!cancelled) setLearner({ grade: gradeNumber ?? data.grade ?? null, joinedAt: data.created_at ?? null, enrolments });
+          const grade = gradeNumber ?? data.grade ?? null;
+          // During the NSC finals, the learner's own last paper starts "results pending", as on the home page.
+          const papersDone = grade === 12 && currentTerm()?.term === 4
+            ? await Promise.all([
+              fetch('/api/exam-dates', { cache: 'no-store' }).then((r) => (r.ok ? r.json() as Promise<ExamDates> : null)).catch(() => null),
+              supabase.from('student_subjects').select('id', { count: 'exact', head: true }).eq('student_id', data.id),
+            ]).then(([dates, { count }]) => ownPapersDone(dates, (count ?? 0) > 0))
+            : false;
+          if (!cancelled) setLearner({ grade, joinedAt: data.created_at ?? null, enrolments, papersDone });
         }
       });
 
@@ -118,7 +127,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   const term = currentTerm();
   const upcoming = term ? null : nextTerm();
-  const matric = matricStage(learner?.grade, { joinedAt: learner?.joinedAt, enrolments: learner?.enrolments });
+  const matric = matricStage(learner?.grade, { joinedAt: learner?.joinedAt, enrolments: learner?.enrolments, papersDone: learner?.papersDone });
   // Holidays and finished year-end exams replace the teaching-week label; matric stages come first.
   const calendar = calendarStatus(learner?.grade);
   const termLabel = matric

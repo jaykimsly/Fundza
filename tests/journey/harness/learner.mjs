@@ -27,6 +27,7 @@ const alertsRoute = await import('@/app/api/alerts/route');
 const promptRoute = await import('@/app/api/report-prompt/route');
 const analyzeRoute = await import('@/app/api/analyze/route');
 const examDatesRoute = await import('@/app/api/exam-dates/route');
+const { examPapersLeft, ownPapersDone } = await import('@/lib/exam-dates');
 const { NextRequest } = await import('next/server');
 const { FestiveCard } = await import('@/components/FestivePlan');
 const { createElement } = await import('react');
@@ -246,9 +247,14 @@ export class Learner {
 
   allAttempts() { return this.db.tables.quiz_attempts.filter((a) => a.student_id === this.studentId); }
 
-  /** AppShell's learner state: grade, sign-up date and enrolment years (lib/enrolment-history.ts). */
+  /**
+   * AppShell's learner state: grade, sign-up date, enrolment years (lib/enrolment-history.ts) and,
+   * for a Grade 12 in Term 4, whether their own papers are done (/api/exam-dates and the subject count).
+   */
   async shellLearner() {
-    return this.student ? { grade: this.grade, joinedAt: this.student.created_at, enrolments: await loadEnrolmentYears(this.client, this.studentId) } : null;
+    if (!this.student) return null;
+    const papersDone = this.grade === 12 && currentTerm()?.term === 4 ? ownPapersDone(await this.examDates(), this.subjectRows().length > 0) : false;
+    return { grade: this.grade, joinedAt: this.student.created_at, enrolments: await loadEnrolmentYears(this.client, this.studentId), papersDone };
   }
 
   appBar(learner) {
@@ -278,7 +284,7 @@ export class Learner {
     };
     const enrolments = await loadEnrolmentYears(this.client, this.studentId);
     const out = evaluate('app/page.tsx', 'const today = useMemo(() => new Date(), []);', 'const questsDone = quests.filter', {
-      useMemo: memo, attempts, subjects, profile, examDates, enrolments, gradeInSchoolYear, schoolYear, questStatsFrom, practisedToday, matricStage, calendarStatus, festiveBreak,
+      useMemo: memo, attempts, subjects, profile, examDates, enrolments, examPapersLeft, ownPapersDone, gradeInSchoolYear, schoolYear, questStatsFrom, practisedToday, matricStage, calendarStatus, festiveBreak,
       yearEndExamsDone, SCHOOL_HOLIDAYS, formatShortDay, formatDay, DAILY_QUESTION_GOAL,
     }, ['today', 'days', 'xp', 'level', 'streak', 'questionsToday', 'grade', 'term', 'matric', 'examMode', 'termLabel', 'calendar', 'festive', 'quests', 'questsDone', 'focusName', 'bosses', 'papersLeft', 'myPapers', 'festiveGrade']);
     // The header sentence (app/page.tsx <header> JSX, transcribed).

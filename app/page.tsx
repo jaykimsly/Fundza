@@ -7,7 +7,7 @@ import { supabase } from '@/lib/supabase';
 import AppIcon from '@/components/AppIcon';
 import AppLoader from '@/components/AppLoader';
 import { Avatar, ProgressBar, StatTile } from '@/components/ui';
-import type { ExamDates } from '@/lib/exam-dates';
+import { examPapersLeft, ownPapersDone, type ExamDates } from '@/lib/exam-dates';
 import { practisedToday, type QuizAttempt } from '@/lib/quest';
 import { loadAllAttempts, questStatsFrom } from '@/lib/quest-data';
 import { loadEnrolmentYears, type EnrolmentYear } from '@/lib/enrolment-history';
@@ -110,9 +110,9 @@ export default function Dashboard() {
   const term = examDates?.term ?? null;
   const myPapers = (examDates?.papers || []).filter((p) => p.mine);
   // Papers are upcoming only, so exam mode ends after the learner's last paper even while Term 4 runs on.
-  const papersLeft = subjects.length ? myPapers.length > 0 : (examDates?.papers.length ?? 0) > 0;
+  const papersLeft = examPapersLeft(examDates, subjects.length > 0);
   // A matric who has finished writing waits for results; no term work or exam prep applies.
-  const matric = matricStage(grade, { joinedAt: profile?.created_at, enrolments, papersDone: term?.phase === 'final_exams' && !papersLeft });
+  const matric = matricStage(grade, { joinedAt: profile?.created_at, enrolments, papersDone: ownPapersDone(examDates, subjects.length > 0) });
   const examMode = !matric && term?.phase === 'final_exams' && papersLeft;
   const termLabel = term?.phase === 'final_exams' && !papersLeft ? 'NSC exams finished' : term?.label;
   // Holidays and finished year-end exams are not a normal teaching week.

@@ -121,6 +121,23 @@ export async function getExamDates(
   };
 }
 
+/**
+ * Whether NSC papers are still ahead: the learner's own papers when their subjects are known, else
+ * any paper for the grade (papers are listed from today on).
+ */
+export function examPapersLeft(dates: Pick<ExamDates, 'papers'> | null, hasSubjects: boolean): boolean {
+  const papers = dates?.papers ?? [];
+  return hasSubjects ? papers.some((p) => p.mine) : papers.length > 0;
+}
+
+/**
+ * True once a matric has written their own last paper while Term 4 is still NSC finals. The home page
+ * and the app bar both pass it to matricStage, so they switch to "results pending" on the same day.
+ */
+export function ownPapersDone(dates: Pick<ExamDates, 'term' | 'papers'> | null, hasSubjects: boolean): boolean {
+  return dates?.term?.phase === 'final_exams' && !examPapersLeft(dates, hasSubjects);
+}
+
 /** The signed-in learner's grade, province, district and subject names (or nulls). */
 export async function learnerContext(supabase: SupabaseClient) {
   const { data: { user } } = await supabase.auth.getUser();
