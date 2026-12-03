@@ -12,6 +12,7 @@ import { practisedToday, type QuizAttempt } from '@/lib/quest';
 import { loadAllAttempts, questStatsFrom } from '@/lib/quest-data';
 import { loadEnrolmentYears, type EnrolmentYear } from '@/lib/enrolment-history';
 import { FestiveCard } from '@/components/FestivePlan';
+import { readFestivePrefs } from '@/lib/festive-plan';
 import ReportBanner from '@/components/ReportBanner';
 import RolloverDialog from '@/components/RolloverDialog';
 import { SCHOOL_HOLIDAYS, calendarStatus, formatDay, formatShortDay, matricStage, schoolYear, yearEndExamsDone } from '@/lib/school-calendar';
@@ -49,6 +50,8 @@ export default function Dashboard() {
   const [schoolYearReady, setSchoolYearReady] = useState(false);
   const [reportAsk, setReportAsk] = useState<ReportPrompt | null>(null);
   const [enrolments, setEnrolments] = useState<EnrolmentYear[] | null>(null);
+  // The plan's "repeating" switch lives in this browser (decision 0040); the card follows it.
+  const [festiveRepeating, setFestiveRepeating] = useState(false);
 
   useEffect(() => {
     const load = async () => {
@@ -66,6 +69,7 @@ export default function Dashboard() {
       localStorage.setItem('fundza_student_id', student.id);
       localStorage.setItem('fundza_student', JSON.stringify(student));
       setProfile(student);
+      setFestiveRepeating(readFestivePrefs(student.id).repeating);
 
       const [{ data: subjectRows }, attemptRows, { data: media }, enrolmentYears] = await Promise.all([
         supabase.from('student_subjects').select('id, current_percentage, target_percentage, priority, subjects_catalog(name, code, category, is_compulsory)').eq('student_id', student.id),
@@ -225,7 +229,7 @@ export default function Dashboard() {
       <div className="fd-home-grid">
         <div className="fd-home-main">
           {schoolYearReady && reportAsk && <ReportBanner initialPrompt={reportAsk} />}
-          {schoolYearReady && festive && festiveGrade && <FestiveCard grade={festiveGrade} breakEnd={festive.end_date} />}
+          {schoolYearReady && festive && festiveGrade && <FestiveCard grade={festiveGrade} breakEnd={festive.end_date} repeating={festiveRepeating} />}
           <section className="fd-mission" aria-labelledby="mission-title">
             <div className="fd-mission-top">
               <span className="fd-mission-tag"><AppIcon name="target" size={14} /> Today&apos;s mission</span>

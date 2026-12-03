@@ -1,8 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { PUBLIC_HOLIDAYS, schoolYear, type SchoolHoliday } from '@/lib/school-calendar';
 import {
-  carryOverSubjects, festiveSessions, holidayStudyDays, isTerm4Label, reportShowsPass, spreadSessions,
-  type PlanGap, type PlanSession, type PlanSubject, type PlanTopic,
+  carryOverSubjects, festiveReportResult, festiveSessions, holidayStudyDays, isTerm4Label, spreadSessions,
+  type FestiveReportResult, type PlanGap, type PlanSession, type PlanSubject, type PlanTopic,
 } from '@/lib/school-progress';
 
 /**
@@ -17,6 +17,8 @@ export type FestivePlan = {
   repeating: boolean;
   /** true once a Term 4 report shows a pass; until then the plan assumes one. */
   passShown: boolean;
+  /** The Term 4 report against the promotion rule ('unknown' with no Term 4 report or too few marks). */
+  reportResult: FestiveReportResult;
   report: { term: string; academicYear: number } | null;
   /** Subjects with topics; `topics` empty means topics coming soon (or, when repeating, no practice yet). */
   subjects: PlanSubject[];
@@ -80,7 +82,8 @@ export async function loadFestivePlan(
   const reports = (jobs || []) as Array<{ term: string | null; academic_year: number; result: { subjects?: ReportSubject[] } | null }>;
   const report = reports.find((j) => isTerm4Label(j.term)) ?? reports.find((j) => /^term\s*3$/i.test(String(j.term || '').trim())) ?? null;
   const reportSubjects = (report?.result?.subjects || []).map((s) => ({ name: String(s.normalized_subject_name || s.name || ''), percentage: typeof s.percentage === 'number' ? s.percentage : null, weak: Array.isArray(s.weak_topics) ? s.weak_topics.filter((t): t is string => typeof t === 'string' && t.trim() !== '') : [] })).filter((s) => s.name);
-  const passShown = !!report && isTerm4Label(report.term) && reportShowsPass(reportSubjects) === true;
+  const reportResult = festiveReportResult(report, reportSubjects);
+  const passShown = reportResult === 'pass';
 
   // Gaps: report subjects under 50%, with the report's own weak topics or else the learner's weakest practised topics.
   const currentByName = carryOverSubjects(reportSubjects.map((s) => ({ id: s.name, name: s.name })), current);
@@ -113,7 +116,7 @@ export async function loadFestivePlan(
 
   const days = holidayStudyDays({ holiday, today, publicHolidays: PUBLIC_HOLIDAYS, includePublicHolidays });
   return {
-    grade, targetGrade, repeating, passShown,
+    grade, targetGrade, repeating, passShown, reportResult,
     report: report ? { term: String(report.term), academicYear: report.academic_year } : null,
     subjects, gaps,
     sessions: spreadSessions(festiveSessions(subjects, gaps), days),
