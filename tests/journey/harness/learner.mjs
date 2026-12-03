@@ -11,7 +11,7 @@ import { seedRows, gradeId, subjectId, SUBJECTS } from '../fakes/fixtures.mjs';
 
 import {
   ACADEMIC_YEARS, PUBLIC_HOLIDAYS, SCHOOL_HOLIDAYS, calendarStatus, currentTerm, formatDay, formatShortDay, holidayOn,
-  gradeYearChoice, isSchoolDay, matricStage, nextTerm, schoolYear, signUpSchoolYear, yearEndExamsDone,
+  defaultUploadTerm, gradeYearChoice, isSchoolDay, matricStage, nextTerm, schoolYear, signUpSchoolYear, yearEndExamsDone,
 } from '../../../lib/school-calendar.ts';
 import { carryOverSubjects, festiveBreak, gradeInSchoolYear, holidayStudyDays, rolloverPrompt } from '../../../lib/school-progress.ts';
 import { isMissingSchema } from '../../../lib/schema-guard.ts';
@@ -404,7 +404,7 @@ export function uploaderDefault({ matric = null, asked = null } = {}) {
   const box = { term: null };
   const useState = (init) => { box.term = typeof init === 'function' ? init() : init; return [box.term, (v) => { box.term = v; }]; };
   evaluate('components/DocumentUploader.tsx', 'const [term, setTerm] = useState(', '}, [asked, matric]);', {
-    useState, useRef: (v) => ({ current: v }), useEffect: (fn) => { fn(); }, currentTerm, matric, asked, NSC_RESULTS_TERM: 'NSC results',
+    useState, useRef: (v) => ({ current: v }), useEffect: (fn) => { fn(); }, defaultUploadTerm, matric, asked, NSC_RESULTS_TERM: 'NSC results',
   }, []);
   return box.term;
 }

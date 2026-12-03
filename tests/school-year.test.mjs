@@ -329,3 +329,11 @@ test('short dates have no leading zero', () => {
   assert.equal(formatShortDay('2026-12-09', { weekday: true }), 'Wed, 9 Dec');
   assert.equal(formatRange('2026-11-02', '2026-11-27'), '2 Nov – 27 Nov 2026');
 });
+
+test('the uploader starts on Term 3 during Term 4 and on Term 4 on closing day (B16)', async () => {
+  const { defaultUploadTerm } = await import('../lib/school-calendar.ts');
+  assert.equal(defaultUploadTerm(day('2026-10-20')), 'Term 3');
+  assert.equal(defaultUploadTerm(day('2026-12-09')), 'Term 4');
+  assert.equal(defaultUploadTerm(day('2026-08-03')), 'Term 3');
+  assert.equal(defaultUploadTerm(day('2026-12-15')), 'Final Exam');
+});

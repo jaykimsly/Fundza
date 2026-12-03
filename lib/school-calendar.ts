@@ -82,6 +82,17 @@ export function currentTerm(today = new Date()): (Term & { week: number; weeks: 
   return { ...term, week: Math.floor((t - start) / (7 * DAY)) + 1, weeks: Math.ceil((end - start + DAY) / (7 * DAY)) };
 }
 
+/**
+ * The report term the uploader starts on when Fundza is not asking for one: the current term's, except
+ * in Term 4 before its last day, when the newest report a learner has is Term 3's (the Term 4 report
+ * comes on closing day). Outside a term, the final exam report.
+ */
+export function defaultUploadTerm(today = new Date()): string {
+  const term = currentTerm(today);
+  if (!term) return 'Final Exam';
+  return term.term === 4 && saDay(today) < term.end ? 'Term 3' : `Term ${term.term}`;
+}
+
 export function nextTerm(today = new Date()): Term | null {
   const t = startOfDay(today).getTime();
   return TERMS.find((x) => toDate(x.start).getTime() > t) ?? null;
