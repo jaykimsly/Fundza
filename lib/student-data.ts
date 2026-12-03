@@ -64,6 +64,21 @@ export function apsFromMarks(marks: { code?: string | null; percentage: number }
     .reduce((sum, level) => sum + level, 0);
 }
 
+/**
+ * A finished matric's results from their saved marks (the NSC statement once added): how many subjects
+ * have a mark, the APS, and the subjects below the pass mark that a supplementary exam can fix (a Home
+ * Language under 40%, any other examined subject under 30%; Life Orientation has no exam). Not an
+ * official result.
+ */
+export function nscSummary(subjects: Array<{ current_percentage: number | null; subjects_catalog: { name: string; code: string } | null }>) {
+  const marked = subjects.filter(s => Number(s.current_percentage || 0) > 0);
+  const homeLanguage = (s: (typeof marked)[number]) => /home language/i.test(s.subjects_catalog?.name || '') || /_HL$/.test(s.subjects_catalog?.code || '');
+  const rewrites = marked
+    .filter(s => s.subjects_catalog?.code !== 'LIFE_ORI' && Number(s.current_percentage) < (homeLanguage(s) ? 40 : 30))
+    .map(s => s.subjects_catalog?.name || 'Subject');
+  return { marked: marked.length, aps: marked.length ? apsFromMarks(marked.map(s => ({ code: s.subjects_catalog?.code, percentage: Number(s.current_percentage) }))) : null, rewrites };
+}
+
 export function calculateAps(subjects: StudentSubjectWithCatalog[]) {
   return apsFromMarks(subjects.map(s => ({ code: s.subjects_catalog?.code, percentage: s.current_percentage })));
 }

@@ -25,7 +25,7 @@ export default function DocumentUploader({ studentId, matric, asked, onAnalysisC
   // and until then their latest report is the Term 3 (trial exams) one.
   useEffect(() => {
     if (!matric || termPicked.current) return;
-    setTerm(matric.stage === 'results_out' ? NSC_RESULTS_TERM : 'Term 3');
+    setTerm(matric.stage === 'results_pending' ? 'Term 3' : NSC_RESULTS_TERM);
   }, [matric]);
   useEffect(() => {
     if (!asked || matric || termPicked.current) return;

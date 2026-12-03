@@ -107,7 +107,7 @@ export const NSC_RESULTS = [
 ];
 
 export type MatricStage = {
-  stage: 'results_pending' | 'results_out';
+  stage: 'results_pending' | 'results_out' | 'matric_done';
   examYear: number;
   released: string;
   remarkClose: string;
@@ -116,12 +116,13 @@ export type MatricStage = {
 };
 
 /**
- * Where a Grade 12 who wrote the NSC stands between finishing their papers and the end of re-marks.
- * An account created after the last paper is taken to belong to next year's matrics. When the
- * learner's enrolments are known, only one enrolled in Grade 12 in the exam year wrote it, so a
- * Grade 11 who moves up in January does not get last year's results. Without them (null, e.g.
- * before migration 20261203130000) the sign-up date alone decides. `papersDone` lets a learner whose
- * own last paper was earlier switch sooner.
+ * Where a Grade 12 who wrote the NSC stands after finishing their papers: results pending, results
+ * out until re-marks close, then "matric done" (decision 0050) with no Grade 12 teaching. An account
+ * created after the last paper is taken to belong to next year's matrics. When the learner's
+ * enrolments are known, only one enrolled in Grade 12 in the exam year wrote it, so a Grade 11 who
+ * moves up in January does not get last year's results, and one enrolled in Grade 12 again later is
+ * not done. Without them (null, e.g. before migration 20261203130000) the sign-up date alone
+ * decides. `papersDone` lets a learner whose own last paper was earlier switch sooner.
  */
 export function matricStage(
   grade: number | null | undefined,
@@ -131,15 +132,18 @@ export function matricStage(
 ): MatricStage | null {
   if (grade !== 12) return null;
   const t = startOfDay(today).getTime();
-  const nsc = NSC_RESULTS.find((r) => t <= toDate(r.remarkClose).getTime());
+  const current = NSC_RESULTS.find((r) => t <= toDate(r.remarkClose).getTime());
+  const finished = current ? null : [...NSC_RESULTS].reverse().find((r) => t > toDate(r.remarkClose).getTime());
+  const nsc = current ?? finished;
   if (!nsc) return null;
   const lastPaper = toDate(nsc.lastPaper).getTime();
   if (joinedAt && saDay(joinedAt) > nsc.lastPaper) return null;
   if (enrolments && !enrolments.some((e) => e.academic_year === nsc.examYear && e.grade === 12)) return null;
+  if (finished && enrolments?.some((e) => e.academic_year > nsc.examYear && e.grade === 12)) return null;
   if (!papersDone && t <= lastPaper) return null;
   const released = toDate(nsc.released).getTime();
   return {
-    stage: t < released ? 'results_pending' : 'results_out',
+    stage: finished ? 'matric_done' : t < released ? 'results_pending' : 'results_out',
     examYear: nsc.examYear,
     released: nsc.released,
     remarkClose: nsc.remarkClose,

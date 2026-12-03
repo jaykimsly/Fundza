@@ -10,6 +10,7 @@ import { Avatar, ProgressBar, StatTile } from '@/components/ui';
 import { examPapersLeft, ownPapersDone, type ExamDates } from '@/lib/exam-dates';
 import { practisedToday, type QuizAttempt } from '@/lib/quest';
 import { loadAllAttempts, questStatsFrom } from '@/lib/quest-data';
+import { nscSummary } from '@/lib/student-data';
 import { loadEnrolmentYears, type EnrolmentYear } from '@/lib/enrolment-history';
 import { useToday } from '@/lib/use-today';
 import { FestiveCard } from '@/components/FestivePlan';
@@ -132,7 +133,31 @@ export default function Dashboard() {
     xp: 120,
     done: practisedToday(days, today),
   };
-  const quests = matric ? (matric.stage === 'results_pending' ? [
+  // Matric done (decision 0050): results summary and next steps instead of Grade 12 teaching.
+  const nsc = matric?.stage === 'matric_done' ? nscSummary(subjects) : null;
+  const quests = nsc ? [
+    nsc.rewrites.length ? {
+      title: `Register for supplementary exams: ${nsc.rewrites.join(', ')}`,
+      sub: 'Rewrites are written in May/June',
+      href: '/profile#rewrites',
+      xp: 0,
+      done: false,
+    } : {
+      title: nsc.marked ? 'Check your APS against your university choices' : 'Add your NSC results',
+      sub: nsc.marked ? 'Progress works it out from your results' : 'From your statement of results',
+      href: nsc.marked ? '/progress' : '/upload',
+      xp: 0,
+      done: false,
+    },
+    {
+      title: 'Plan your tertiary applications',
+      sub: 'Use your APS to choose universities and colleges',
+      href: '/progress',
+      xp: 0,
+      done: false,
+    },
+    optionalPractice,
+  ] : matric ? (matric.stage === 'results_pending' ? [
     {
       title: 'Check your APS against your university choices',
       sub: 'Progress works it out from your latest marks',
@@ -209,6 +234,21 @@ export default function Dashboard() {
       done: unmarked.length === 0 && subjects.length > 0,
     },
   ];
+  const headline = matric
+    ? matric.stage === 'matric_done'
+      ? `Matric ${matric.examYear} done. Here are your results and what comes next.`
+      : `NSC ${matric.examYear} finished. ${matric.stage === 'results_pending' ? 'Here\u2019s what to do while you wait.' : 'Your results are out.'}`
+    : `${calendar ? `${calendar.sentence}. ` : term ? `Term ${term.term}, week ${term.week} · ${termLabel}. ` : ''}Here's your mission for today.`;
+  const missionHeading = nsc ? 'Your NSC results and next steps.'
+    : matric ? (matric.stage === 'results_pending' ? `You've finished writing. Results come out on ${formatDay(matric.released)}.` : 'Your NSC results are out.')
+    : examMode ? (bosses[0]?.status === 'live' ? `Final exams: ${bosses[0].days} days to go. Stay sharp.` : 'Exam season. Stay sharp.')
+    : focusName ? `Close the gap in ${focusName}.` : 'Start your first study streak.';
+  const missionText = nsc
+    ? nsc.marked
+      ? `${nsc.marked} subject${nsc.marked === 1 ? '' : 's'} on record, APS ${nsc.aps}. ${nsc.rewrites.length ? `${nsc.rewrites.join(' and ')} ${nsc.rewrites.length === 1 ? 'is' : 'are'} below the pass mark: you can rewrite in the supplementary exams.` : 'No subject is below the pass mark.'}`
+      : 'Add your NSC results to see your APS and whether a subject needs a rewrite.'
+    : matric ? (matric.stage === 'results_pending' ? `${matric.daysToResults} day${matric.daysToResults === 1 ? '' : 's'} to go${matric.verified ? '' : ' (date not yet confirmed by the DBE)'}. While you wait, check your APS and know your options.` : `Add them to see your final APS, and decide on re-marks before ${formatDay(matric.remarkClose)}.`)
+    : 'Finish all three quests to earn your XP and keep your streak alive.';
   const questsDone = quests.filter((q) => q.done).length;
   const firstName = profile?.full_name?.split(' ')?.[0] || 'learner';
   const schoolName = profile?.schools?.name || profile?.unlisted_school_name;
@@ -221,7 +261,7 @@ export default function Dashboard() {
         <div>
           <p className="fd-section-label">Grade {grade ?? '–'}{schoolName ? ` · ${schoolName}` : ''}</p>
           <h1>Welcome back, {firstName}</h1>
-          <p>{matric ? `NSC ${matric.examYear} finished. ${matric.stage === 'results_pending' ? 'Here\u2019s what to do while you wait.' : 'Your results are out.'}` : <>{calendar ? `${calendar.sentence}. ` : term ? `Term ${term.term}, week ${term.week} · ${termLabel}. ` : ''}Here&apos;s your mission for today.</>}</p>
+          <p>{headline}</p>
         </div>
       </header>
 
@@ -236,8 +276,8 @@ export default function Dashboard() {
               <span className="fd-mission-tag"><AppIcon name="target" size={14} /> Today&apos;s mission</span>
               <span className="fd-mission-tag"><AppIcon name="bolt" size={14} /> {quests.reduce((s, q) => s + q.xp, 0)} XP available</span>
             </div>
-            <h2 id="mission-title">{matric ? (matric.stage === 'results_pending' ? `You've finished writing. Results come out on ${formatDay(matric.released)}.` : 'Your NSC results are out.') : examMode ? (bosses[0]?.status === 'live' ? `Final exams: ${bosses[0].days} days to go. Stay sharp.` : 'Exam season. Stay sharp.') : focusName ? `Close the gap in ${focusName}.` : 'Start your first study streak.'}</h2>
-            <p>{matric ? (matric.stage === 'results_pending' ? `${matric.daysToResults} day${matric.daysToResults === 1 ? '' : 's'} to go${matric.verified ? '' : ' (date not yet confirmed by the DBE)'}. While you wait, check your APS and know your options.` : `Add them to see your final APS, and decide on re-marks before ${formatDay(matric.remarkClose)}.`) : 'Finish all three quests to earn your XP and keep your streak alive.'}</p>
+            <h2 id="mission-title">{missionHeading}</h2>
+            <p>{missionText}</p>
             <div className="fd-mquest-list">
               {quests.map((q) => (
                 <Link key={q.title} href={q.href} className={`fd-mquest${q.done ? ' is-done' : ''}`}>
