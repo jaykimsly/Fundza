@@ -159,7 +159,7 @@ export default function ProfilePage() {
           <Button href="/profile/edit" variant="secondary" size="sm">Update goal</Button>
         </Panel>
 
-        {grade === 12 && <RewritesPanel />}
+        {grade === 12 && <div id="rewrites"><RewritesPanel /></div>}
 
         <Panel eyebrow="Account" title="Access and privacy">
           <div className="fd-account-rows">

@@ -1,11 +1,12 @@
 'use client';
 
-import { currentTerm } from '@/lib/school-calendar';
+import { currentTerm, type MatricStage } from '@/lib/school-calendar';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 
-interface Props { studentId: string; onAnalysisComplete: (analysis: any, extractedSubjects?: any[]) => void; }
+interface Props { studentId: string; matric?: MatricStage | null; onAnalysisComplete: (analysis: any, extractedSubjects?: any[]) => void; }
+const NSC_RESULTS_TERM = 'NSC results';
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const REPORT_BUCKET = 'report-documents';
 const ALLOWED_MIME_TYPES = new Set(['application/pdf','image/jpeg','image/png','image/webp','image/heic','image/heif']);
@@ -14,9 +15,17 @@ const ACTIVE = new Set(['queued','processing','extracting','validating','retryin
 function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)); }
 function safeName(name: string) { return name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-120) || 'report'; }
 
-export default function DocumentUploader({ studentId, onAnalysisComplete }: Props) {
+export default function DocumentUploader({ studentId, matric, onAnalysisComplete }: Props) {
   // Default to the term we are in now (from the school calendar).
   const [term, setTerm] = useState(() => { const t = currentTerm(); return t ? `Term ${t.term}` : 'Final Exam'; });
+  const termPicked = useRef(false);
+  // A matric who has finished writing has no Term 4 report: their next result is the NSC statement,
+  // and until then their latest report is the Term 3 (trial exams) one.
+  useEffect(() => {
+    if (!matric || termPicked.current) return;
+    setTerm(matric.stage === 'results_out' ? NSC_RESULTS_TERM : 'Term 3');
+  }, [matric]);
+  const termOptions = matric ? [NSC_RESULTS_TERM, 'Term 1', 'Term 2', 'Term 3'] : ['Term 1', 'Term 2', 'Term 3', 'Term 4', 'Final Exam'];
   const [fileName, setFileName] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [textContent, setTextContent] = useState('');
@@ -115,7 +124,7 @@ export default function DocumentUploader({ studentId, onAnalysisComplete }: Prop
   const busy = uploading || ACTIVE.has(jobStatus || '');
 
   return <div>
-    <div className="card"><h3>Which term is this report for?</h3><div style={{display:'flex',gap:'0.5rem',marginTop:'0.75rem',flexWrap:'wrap'}}>{['Term 1','Term 2','Term 3','Term 4','Final Exam'].map(t=><button key={t} onClick={()=>setTerm(t)} disabled={busy} style={{padding:'0.5rem 1rem',borderRadius:'999px',border:'1px solid var(--fd-border)',background:term===t?'var(--fd-brand)':'var(--fd-surface)',color:term===t?'var(--fd-surface)':'var(--fd-text-muted)',fontSize:'0.875rem',fontWeight:500}}>{t}</button>)}</div></div>
+    <div className="card"><h3>{matric ? 'Which results are these?' : 'Which term is this report for?'}</h3><div style={{display:'flex',gap:'0.5rem',marginTop:'0.75rem',flexWrap:'wrap'}}>{termOptions.map(t=><button key={t} onClick={()=>{termPicked.current=true;setTerm(t)}} disabled={busy} style={{padding:'0.5rem 1rem',borderRadius:'999px',border:'1px solid var(--fd-border)',background:term===t?'var(--fd-brand)':'var(--fd-surface)',color:term===t?'var(--fd-surface)':'var(--fd-text-muted)',fontSize:'0.875rem',fontWeight:500}}>{t}</button>)}</div></div>
     <div className="card"><h3>Upload Report or Test</h3><p style={{color:'var(--fd-text-muted)',fontSize:'0.875rem',marginBottom:'1rem'}}>Take a photo, choose a PDF/image, or paste report text. Maximum file size: 10MB.</p>
       <div style={{display:'flex',gap:'0.75rem',marginBottom:'1rem',flexWrap:'wrap'}}><button onClick={()=>cameraRef.current?.click()} disabled={busy} style={{flex:1,padding:'0.875rem',background:'var(--fd-brand)',color:'var(--fd-on-brand)',border:'none',borderRadius:'8px'}}>Take Photo</button><input ref={cameraRef} type="file" accept="image/*" capture="environment" onChange={e=>{const f=e.target.files?.[0];if(f)handleFile(f)}} style={{display:'none'}}/><button onClick={()=>fileRef.current?.click()} disabled={busy} style={{flex:1,padding:'0.875rem',background:'var(--fd-surface)',color:'var(--fd-text)',border:'1px solid var(--fd-border)',borderRadius:'8px'}}>Choose File</button><input ref={fileRef} type="file" accept="image/*,.pdf" onChange={e=>{const f=e.target.files?.[0];if(f)handleFile(f)}} style={{display:'none'}}/></div>
       <label style={{fontSize:'0.8rem',color:'var(--fd-text-muted)',fontWeight:500}}>Or paste report text:</label><textarea value={textContent} onChange={e=>{setSelectedFile(null);setFileName('');setTextContent(e.target.value)}} placeholder="Copy and paste your report text here..." rows={4} disabled={busy} style={{width:'100%',padding:'0.75rem',borderRadius:'8px',border:'1px solid var(--fd-border)',fontSize:'0.9375rem',marginTop:'0.375rem',resize:'vertical'}}/>
