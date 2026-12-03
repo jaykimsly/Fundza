@@ -69,6 +69,12 @@ export default function ProfilePage() {
     void load();
   }, [router]);
 
+  // Links such as /profile#rewrites arrive before the sections exist, so jump there once they render.
+  useEffect(() => {
+    if (loading || !window.location.hash) return;
+    document.getElementById(decodeURIComponent(window.location.hash.slice(1)))?.scrollIntoView({ block: 'start' });
+  }, [loading]);
+
   const handleLogout = async () => {
     await supabase.auth.signOut();
     localStorage.removeItem('fundza_student');
