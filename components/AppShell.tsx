@@ -51,9 +51,18 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      const { data: { user } } = await supabase.auth.getUser();
+      const { data: { user }, error: userError } = await supabase.auth.getUser();
       if (cancelled) return;
       if (!user) {
+        // A deleted or revoked account leaves its session in cookies, and pages that only read the
+        // cookie (getSession) would treat it as signed in. Clear it and send the learner to sign in.
+        // Network failures keep the page as it is, so being offline never signs anyone out.
+        const rejected = userError?.status === 401 || userError?.status === 403;
+        if (rejected) await supabase.auth.signOut({ scope: 'local' });
+        if (!userError || rejected || userError.name === 'AuthSessionMissingError') {
+          router.replace('/login');
+          return;
+        }
         setShowNav(false);
         setCheckingLegal(false);
         return;
