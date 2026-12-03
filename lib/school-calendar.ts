@@ -281,6 +281,30 @@ function termAfter(h: SchoolHoliday): { term: number; start: string } {
   return { term: TERMS.find((x) => x.start === start)?.term ?? (d.getMonth() === 0 ? 1 : 0), start };
 }
 
+export type CalendarFacts = {
+  /** The school year today belongs to (the year just ended during the year-end holidays). */
+  academicYear: AcademicYear | null;
+  /** The term break today falls in, or else the next one. */
+  schoolBreak: (SchoolHoliday & { status: 'current' | 'next' }) | null;
+  /** Public holidays observed from today over the next year. */
+  publicHolidays: PublicHoliday[];
+};
+
+/** School year, current or next break, and upcoming public holidays (served by /api/exam-dates). */
+export function calendarFacts(today = new Date()): CalendarFacts {
+  const t = startOfDay(today).getTime();
+  const current = currentBreak(today);
+  const next = current ? null : nextBreak(today);
+  return {
+    academicYear: schoolYear(today),
+    schoolBreak: current ? { ...current, status: 'current' } : next ? { ...next, status: 'next' } : null,
+    publicHolidays: PUBLIC_HOLIDAYS.filter((h) => {
+      const observed = toDate(h.observed_date).getTime();
+      return observed >= t && observed < t + 366 * DAY;
+    }),
+  };
+}
+
 export type CalendarStatus = {
   kind: 'public_holiday' | 'special_holiday' | 'school_holidays' | 'exams_done';
   /** Short form for the app bar. */

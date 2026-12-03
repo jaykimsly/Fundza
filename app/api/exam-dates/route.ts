@@ -8,7 +8,8 @@ export const runtime = 'nodejs';
  * GET /api/exam-dates?grade=12&province=Mpumalanga&district=Ehlanzeni
  * Public: exam windows and per-paper dates for a grade, province and district (national rows always
  * included). For a signed-in learner, missing parameters default to their profile and their own
- * subjects' papers are flagged with `mine: true`.
+ * subjects' papers are flagged with `mine: true`. Also returns the current academic year (learner and
+ * educator start/end), the current or next school holiday break, and upcoming public holidays.
  */
 export async function GET(request: NextRequest) {
   try {

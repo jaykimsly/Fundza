@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import {
   ACADEMIC_YEARS, SCHOOL_HOLIDAYS, PUBLIC_HOLIDAYS, YEAR_END_WINDOWS, TERMS,
-  schoolYear, holidayOn, currentBreak, nextBreak, isSchoolDay, yearEndExamsDone, calendarStatus,
+  schoolYear, holidayOn, currentBreak, nextBreak, isSchoolDay, yearEndExamsDone, calendarStatus, calendarFacts,
 } from '../lib/school-calendar.ts';
 
 const day = (iso) => new Date(`${iso}T09:00:00`);
@@ -232,4 +232,25 @@ test('unverified calendar data is labelled provisional', async () => {
   } finally {
     row.verified = true;
   }
+});
+
+// --- calendarFacts (/api/exam-dates) -------------------------------------------------------
+
+test('calendarFacts on 3 Dec 2026: 2026 year, next break is the year end, holidays from 16 Dec', () => {
+  const f = calendarFacts(day('2026-12-03'));
+  assert.deepEqual(
+    pick(f.academicYear, ['year', 'learners_start', 'learners_end', 'educators_start', 'educators_end']),
+    { year: 2026, learners_start: '2026-01-14', learners_end: '2026-12-09', educators_start: '2026-01-12', educators_end: '2026-12-11' },
+  );
+  assert.equal(f.schoolBreak?.id, '2026-year-end-break');
+  assert.equal(f.schoolBreak?.status, 'next');
+  assert.deepEqual(f.publicHolidays.slice(0, 3).map((h) => h.observed_date), ['2026-12-16', '2026-12-25', '2026-12-26']);
+  assert.ok(f.publicHolidays.every((h) => h.observed_date >= '2026-12-03' && h.observed_date < '2027-12-04'));
+});
+
+test('calendarFacts during the holidays: the current break; observed dates count as upcoming', () => {
+  const f = calendarFacts(day('2026-12-20'));
+  assert.equal(f.schoolBreak?.status, 'current');
+  assert.equal(f.academicYear?.year, 2026);
+  assert.ok(calendarFacts(day('2027-03-22')).publicHolidays.some((h) => h.date === '2027-03-21'));
 });
