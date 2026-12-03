@@ -329,3 +329,42 @@ test('the grade being finished this school year drives the festive plan', () => 
   assert.equal(gradeInSchoolYear(null, 2026, 11), 11);
   assert.equal(gradeInSchoolYear([], 2026, 11), 11);
 });
+
+// --- Festive plan: a report below the pass rule, and the repeating switch (B6) ---------------
+
+test('festiveReportResult: pass, below the rule, or unknown (no Term 4 report or too few marks)', async () => {
+  const { festiveReportResult } = await import('../lib/school-progress.ts');
+  const marks = (hl) => [['English Home Language', hl], ['isiZulu First Additional Language', 41], ['Mathematical Literacy', 40], ['Life Orientation', 55], ['History', 36], ['Geography', 33], ['Life Sciences', 31]].map(([name, percentage]) => ({ name, percentage }));
+  assert.equal(festiveReportResult({ term: 'Term 4' }, marks(44)), 'pass');
+  assert.equal(festiveReportResult({ term: 'Final Exam' }, marks(35)), 'below_pass');
+  assert.equal(festiveReportResult({ term: 'Term 3' }, marks(35)), 'unknown');
+  assert.equal(festiveReportResult(null, []), 'unknown');
+  assert.equal(festiveReportResult({ term: 'Term 4' }, marks(35).slice(0, 5)), 'unknown');
+});
+
+test('festiveStanding: a report below the rule is not shown as "assumes you pass", and never as a fail', async () => {
+  const { festiveStanding } = await import('../lib/school-progress.ts');
+  const below = festiveStanding({ grade: 10, repeating: false, result: 'below_pass' });
+  assert.match(below.message, /below the Grade 10 promotion rule/);
+  assert.match(below.message, /not your official result/);
+  assert.doesNotMatch(below.message, /assumes you pass|\bfail/i);
+  assert.equal(below.action, "I'm repeating Grade 10");
+  assert.equal(below.primary, true);
+  assert.match(festiveStanding({ grade: 10, repeating: false, result: 'unknown' }).message, /assumes you pass to Grade 11/);
+  assert.equal(festiveStanding({ grade: 10, repeating: false, result: 'pass' }), null);
+});
+
+test('festiveStanding: a learner on "repeating" can always switch back, even after a passing report', async () => {
+  const { festiveStanding } = await import('../lib/school-progress.ts');
+  for (const result of ['pass', 'below_pass', 'unknown']) {
+    const s = festiveStanding({ grade: 11, repeating: true, result });
+    assert.match(s.message, /repeating Grade 11/);
+    assert.equal(s.action, 'Plan for Grade 12 instead');
+  }
+});
+
+test('the home festive card follows the repeating switch', async () => {
+  const card = await readSource('components/FestivePlan.tsx');
+  assert.match(card, /repeating \? `Your Grade \$\{grade\} catch-up plan`/);
+  assert.match(await readSource('app/page.tsx'), /repeating=\{festiveRepeating\}/);
+});

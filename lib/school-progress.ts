@@ -263,6 +263,34 @@ export function gradeInSchoolYear(enrolments: Array<Pick<Enrolment, 'academic_ye
   return enrolments.some((e) => e.academic_year > year) ? null : currentGrade ?? null;
 }
 
+/** What the year's Term 4 report says against the promotion rule: never shown as an official result (0040). */
+export type FestiveReportResult = 'pass' | 'below_pass' | 'unknown';
+
+export function festiveReportResult(report: { term: string | null } | null, subjects: Array<{ name: string; percentage: number | null | undefined }>): FestiveReportResult {
+  if (!report || !isTerm4Label(report.term)) return 'unknown';
+  const pass = reportShowsPass(subjects);
+  return pass === true ? 'pass' : pass === false ? 'below_pass' : 'unknown';
+}
+
+/**
+ * The festive plan's note about passing, and its switch. Until a Term 4 report shows a pass the plan
+ * assumes one and offers "repeating" (decision 0039). A report below the promotion rule says so,
+ * without calling it a fail, and leads with the switch. A learner who chose "repeating" can always
+ * switch back, even after a passing report. Null: nothing to say (a pass, not repeating).
+ */
+export function festiveStanding({ grade, repeating, result }: { grade: number; repeating: boolean; result: FestiveReportResult }): { message: string; action: string; primary: boolean } | null {
+  if (repeating) return { message: `This plan is for repeating Grade ${grade}: your weakest Grade ${grade} topics first.`, action: `Plan for Grade ${grade + 1} instead`, primary: false };
+  if (result === 'pass') return null;
+  if (result === 'below_pass') {
+    return {
+      message: `Your Term 4 marks are below the Grade ${grade} promotion rule (40% in a Home Language and two more subjects, 30% in three more). This is not your official result: your school decides. If you are repeating Grade ${grade}, switch the plan.`,
+      action: `I'm repeating Grade ${grade}`,
+      primary: true,
+    };
+  }
+  return { message: `This plan assumes you pass to Grade ${grade + 1}. Your Term 4 report will confirm it.`, action: `I'm repeating Grade ${grade}`, primary: false };
+}
+
 /**
  * When to offer the festive "Get ready for Grade N+1" plan: Grades 10 and 11, once their year-end
  * exams are done or during the year-end break. Returns the break the plan runs over.
