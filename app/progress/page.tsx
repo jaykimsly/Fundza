@@ -8,6 +8,7 @@ import { FundzaBadge, FundzaButton, FundzaCard, Metric, ProgressRing } from '@/c
 import { calculateAps, getCurrentStudent, getLevel, StudentSubjectWithCatalog } from '@/lib/student-data';
 import { dayKey, practiceDays, type QuizAttempt } from '@/lib/quest';
 import { supabase } from '@/lib/supabase';
+import { loadAllAttempts } from '@/lib/quest-data';
 
 interface ProgressRow { topic_id: string | null; attempts: number | null; correct_answers: number | null; percentage: number | null; mastery_level: string | null; last_attempted: string | null; best_percentage: number | null; average_percentage: number | null; }
 
@@ -43,14 +44,14 @@ export default function ProgressPage() {
         if (!session) { router.push('/login'); return; }
         if (!student) { router.push('/setup'); return; }
         setSubjects(savedSubjects);
-        const [{ data: progressRows }, { data: attemptRows }] = await Promise.all([
+        const [{ data: progressRows }, attemptRows] = await Promise.all([
           supabase.from('student_progress').select('topic_id, attempts, correct_answers, percentage, mastery_level, last_attempted, best_percentage, average_percentage').eq('student_id', student.id).order('last_attempted', { ascending: false }),
-          supabase.from('quiz_attempts').select('score, total_questions, completed_at').eq('student_id', student.id).order('completed_at', { ascending: false }).limit(500),
+          loadAllAttempts(student.id),
         ]);
         if (!active) return;
         const rows = (progressRows ?? []) as ProgressRow[];
         setProgress(rows);
-        setAttempts((attemptRows ?? []) as QuizAttempt[]);
+        setAttempts(attemptRows);
         const topicIds = rows.map(row => row.topic_id).filter((id): id is string => Boolean(id));
         if (topicIds.length) {
           const { data: topicRows } = await supabase.from('topics').select('id, name').in('id', topicIds);

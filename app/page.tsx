@@ -9,7 +9,7 @@ import AppLoader from '@/components/AppLoader';
 import { Avatar, ProgressBar, StatTile } from '@/components/ui';
 import type { ExamDates } from '@/lib/exam-dates';
 import { practisedToday, type QuizAttempt } from '@/lib/quest';
-import { questStatsFrom } from '@/lib/quest-data';
+import { loadAllAttempts, questStatsFrom } from '@/lib/quest-data';
 import { loadEnrolmentYears, type EnrolmentYear } from '@/lib/enrolment-history';
 import { FestiveCard } from '@/components/FestivePlan';
 import ReportBanner from '@/components/ReportBanner';
@@ -67,9 +67,9 @@ export default function Dashboard() {
       localStorage.setItem('fundza_student', JSON.stringify(student));
       setProfile(student);
 
-      const [{ data: subjectRows }, { data: attemptRows }, { data: media }, enrolmentYears] = await Promise.all([
+      const [{ data: subjectRows }, attemptRows, { data: media }, enrolmentYears] = await Promise.all([
         supabase.from('student_subjects').select('id, current_percentage, target_percentage, priority, subjects_catalog(name, code, category, is_compulsory)').eq('student_id', student.id),
-        supabase.from('quiz_attempts').select('score, total_questions, completed_at').eq('student_id', student.id).order('completed_at', { ascending: false }).limit(500),
+        loadAllAttempts(student.id),
         supabase.from('student_profile_media').select('avatar_path').eq('student_id', student.id).maybeSingle(),
         loadEnrolmentYears(supabase, student.id),
       ]);
@@ -81,7 +81,7 @@ export default function Dashboard() {
         setSchoolYearReady(d?.enabled === true);
         setReportAsk(d?.prompt ?? null);
       }).catch(() => {});
-      setAttempts((attemptRows as QuizAttempt[]) || []);
+      setAttempts(attemptRows);
       if (media?.avatar_path) {
         const { data } = await supabase.storage.from('student-identity').createSignedUrl(media.avatar_path, 3600);
         if (data?.signedUrl) setAvatarUrl(data.signedUrl);
