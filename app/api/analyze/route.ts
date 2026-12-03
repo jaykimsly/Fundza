@@ -6,6 +6,7 @@ import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { processAnalysisJobWithRetries } from '@/lib/report-analysis-worker';
 import { ACADEMIC_YEARS, TERMS } from '@/lib/school-calendar';
 import { reportAcademicYear } from '@/lib/school-progress';
+import { saWallClock } from '@/lib/sa-time';
 import { MIGRATION_MISSING, isMissingSchema, warnOnce, withSchemaFallback } from '@/lib/schema-guard';
 
 export const runtime = 'nodejs';
@@ -32,7 +33,7 @@ export async function POST(request: NextRequest) {
     // The school year and grade a report belongs to: a Term 4 report uploaded in January is last
     // year's, under the grade the learner was in then (decision 0039). The uploader may name the year
     // it asked for; only this year or last year are accepted.
-    const defaultYear = reportAcademicYear(term, new Date(), ACADEMIC_YEARS, TERMS);
+    const defaultYear = reportAcademicYear(term, saWallClock(), ACADEMIC_YEARS, TERMS);
     const reportYear = [defaultYear, defaultYear - 1].includes(Number(academicYear)) ? Number(academicYear) : defaultYear;
     const { data: enrolment, error: enrolmentError } = await supabase.from('enrolments').select('grade').eq('student_id', studentId).eq('academic_year', reportYear).maybeSingle();
     const askedGrade = Number(reportGrade);

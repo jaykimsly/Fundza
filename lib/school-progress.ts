@@ -158,6 +158,7 @@ export function reportPrompt({
   uploads,
   snoozes = [],
   today = new Date(),
+  now = today,
   years,
   terms,
 }: {
@@ -165,7 +166,10 @@ export function reportPrompt({
   enrolments: Enrolment[];
   uploads: ReportUpload[];
   snoozes?: ReportSnooze[];
+  /** The day (local fields; on the server pass saWallClock()). */
   today?: Date;
+  /** The real instant, for snooze ends; defaults to `today`. */
+  now?: Date;
   years: AcademicYear[];
   terms: Term[];
 }): ReportPrompt | null {
@@ -205,7 +209,7 @@ export function reportPrompt({
   });
   if (uploaded) return null;
 
-  const snooze = snoozes.find((s) => s.academic_year === ask.academicYear && s.term === ask.term && new Date(s.snoozed_until).getTime() > today.getTime());
+  const snooze = snoozes.find((s) => s.academic_year === ask.academicYear && s.term === ask.term && new Date(s.snoozed_until).getTime() > now.getTime());
   return {
     academicYear: ask.academicYear,
     term: ask.term,
@@ -393,11 +397,11 @@ export type ReportPromptStateResult = {
  */
 export function reportPromptState(
   rows: { enrolments: Rows<Enrolment>; jobs: Rows<ReportUpload>; snoozes: Rows<ReportSnooze> },
-  { schema, currentGrade, today = new Date(), years, terms }: { schema: 'ready' | 'missing' | 'error'; currentGrade: number | null | undefined; today?: Date; years: AcademicYear[]; terms: Term[] },
+  { schema, currentGrade, today = new Date(), now = today, years, terms }: { schema: 'ready' | 'missing' | 'error'; currentGrade: number | null | undefined; today?: Date; now?: Date; years: AcademicYear[]; terms: Term[] },
 ): ReportPromptStateResult {
   if (schema !== 'ready') return { enabled: false, prompt: null, uploaded: [], expiredSnooze: null };
   const snoozes = rows.snoozes.data || [];
-  const input = { currentGrade, enrolments: rows.enrolments.data || [], snoozes, today, years, terms };
+  const input = { currentGrade, enrolments: rows.enrolments.data || [], snoozes, today, now, years, terms };
   const prompt = reportPrompt({ ...input, uploads: rows.jobs.data || [] });
   // What would be asked if nothing were uploaded tells which uploaded periods to stop alerting about.
   const unfiltered = prompt ?? reportPrompt({ ...input, uploads: [] });

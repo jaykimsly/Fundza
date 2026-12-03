@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AlertDraft } from '@/lib/alerts';
 import { ACADEMIC_YEARS, TERMS, formatShortDay } from '@/lib/school-calendar';
 import { MIGRATION_MISSING, schemaState, warnOnce } from '@/lib/schema-guard';
+import { saToday, saWallClock } from '@/lib/sa-time';
 import { reportPromptState, type Enrolment, type ReportPromptStateResult, type ReportSnooze, type ReportUpload } from '@/lib/school-progress';
 
 export type ReportPromptState = ReportPromptStateResult;
@@ -22,7 +23,8 @@ export async function loadReportPrompt(supabase: SupabaseClient, learner: { stud
   if (schema === 'error') console.error('report prompt reads failed', enrolments.error || jobs.error || snoozes.error);
   return reportPromptState(
     { enrolments: enrolments as { data: Enrolment[] | null }, jobs: jobs as { data: ReportUpload[] | null }, snoozes: snoozes as { data: ReportSnooze[] | null } },
-    { schema, currentGrade: learner.grade, today: now, years: ACADEMIC_YEARS, terms: TERMS },
+    // The day in South Africa (servers run in UTC); snooze ends compare with the real instant.
+    { schema, currentGrade: learner.grade, today: saWallClock(now), now, years: ACADEMIC_YEARS, terms: TERMS },
   );
 }
 
@@ -44,7 +46,7 @@ export function reportAlertDrafts({ prompt, expiredSnooze }: ReportPromptState, 
       due_at: now.toISOString(), dedupe_key: `${key}${again}`,
     }];
   }
-  const closingDay = isoDay(now) === prompt.closingDay;
+  const closingDay = saToday(now) === prompt.closingDay;
   return [{
     kind: 'report_needed', link: '/upload',
     title: closingDay ? 'School closes today: upload your Term 4 report' : `Upload your ${prompt.academicYear} Term 4 report`,
@@ -55,7 +57,6 @@ export function reportAlertDrafts({ prompt, expiredSnooze }: ReportPromptState, 
   }];
 }
 
-const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 /** Mark unread report alerts read once that report is uploaded (the learner's own client may update read_at). */
 export async function closeUploadedReportAlerts(supabase: SupabaseClient, studentId: string, uploaded: ReportPromptState['uploaded']) {

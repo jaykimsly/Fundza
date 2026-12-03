@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { calendarFacts, currentTerm, gradeTermPhase, type CalendarFacts } from '@/lib/school-calendar';
+import { saWallClock } from '@/lib/sa-time';
 
 export type ExamWindow = {
   id: string;
@@ -78,9 +79,10 @@ export async function getExamDates(
   supabase: SupabaseClient,
   opts: { grade: number | null; province: string | null; district: string | null; subjects?: string[]; today?: Date },
 ): Promise<ExamDates> {
-  const today = opts.today ?? new Date();
+  // The day in South Africa: this runs on servers in UTC.
+  const today = opts.today ?? saWallClock();
   const t = today0(today);
-  const fromIso = new Date(t).toISOString().slice(0, 10);
+  const fromIso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
 
   const [{ data: windowRows, error: wErr }, { data: paperRows, error: pErr }] = await Promise.all([
     supabase.from('assessment_windows').select('id, name, short_name, kind, grades, start_date, end_date, scope, province, district, source, verified').gte('end_date', fromIso).order('start_date'),

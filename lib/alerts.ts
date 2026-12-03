@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getExamDates, matchesSubject } from '@/lib/exam-dates';
 import { formatShortDay } from '@/lib/school-calendar';
+import { saWallClock } from '@/lib/sa-time';
 
 export type AlertDraft = { kind: 'exam_soon' | 'rewrite_exam' | 'rewrite_registration' | 'window_start' | 'report_needed'; title: string; body: string; link: string; due_at: string | null; dedupe_key: string };
 
@@ -16,7 +17,8 @@ const when = (d: number) => (d <= 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} 
 export async function buildAlerts(
   supabase: SupabaseClient,
   learner: { studentId: string; grade: number | null; province: string | null; district: string | null; subjects: { id: string; name: string }[] },
-  now = new Date(),
+  // The South African day and time (servers run in UTC); due dates below are written in +02:00.
+  now = saWallClock(),
 ): Promise<AlertDraft[]> {
   const drafts: AlertDraft[] = [];
   const dates = await getExamDates(supabase, { grade: learner.grade, province: learner.province, district: learner.district, subjects: learner.subjects.map((s) => s.name), today: now });
