@@ -95,7 +95,7 @@ tc('TC-130', { persona: 'E2', title: 'planned rewrite: registration alert within
   expect([reg.some((d) => d.dedupe_key === 'rewrite-reg:rw1'), paper.some((d) => d.dedupe_key === 'rewrite-paper:supp27-hist-2')], [true, true], 'rewrite alerts');
 });
 
-tc('TC-131', { persona: 'E5', date: '2027-03-20', title: 'once Fundza stops asking (after Term 1), its report alerts no longer stay unread', bug: 'B11', where: 'lib/report-prompt.ts:closeUploadedReportAlerts (only on upload)' }, async () => {
+tc('TC-131', { persona: 'E5', date: '2027-03-20', title: 'once Fundza stops asking (after Term 1), its report alerts no longer stay unread', bug: 'B11', where: 'lib/report-prompt.ts:closeStaleReportAlerts' }, async () => {
   const E5 = await timeline('E5');
   const l = E5.learner;
   await l.visit('2027-03-22T19:00');

@@ -101,7 +101,12 @@ class Query {
   eq(c, v) { this.filters.push((r) => r[c] === v); return this; }
   neq(c, v) { this.filters.push((r) => r[c] !== v); return this; }
   is(c, v) { this.filters.push((r) => (v === null ? r[c] === null || r[c] === undefined : r[c] === v)); return this; }
-  not(c, op, v) { if (op !== 'is') throw new Error(`fake db: not(${op})`); this.filters.push((r) => (v === null ? r[c] !== null && r[c] !== undefined : r[c] !== v)); return this; }
+  not(c, op, v) {
+    if (op === 'like') { const re = likeToRegex(v); this.filters.push((r) => !re.test(String(r[c] ?? ''))); return this; }
+    if (op !== 'is') throw new Error(`fake db: not(${op})`);
+    this.filters.push((r) => (v === null ? r[c] !== null && r[c] !== undefined : r[c] !== v));
+    return this;
+  }
   in(c, vs) { this.filters.push((r) => vs.includes(r[c])); return this; }
   like(c, p) { const re = likeToRegex(p); this.filters.push((r) => re.test(String(r[c] ?? ''))); return this; }
   gte(c, v) { this.filters.push((r) => r[c] >= v); return this; }

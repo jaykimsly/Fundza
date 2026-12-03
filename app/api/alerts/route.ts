@@ -3,7 +3,7 @@ import { getSupabaseServer } from '@/lib/supabase-server';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { learnerContext } from '@/lib/exam-dates';
 import { buildAlerts } from '@/lib/alerts';
-import { closeUploadedReportAlerts, loadReportPrompt, reportAlertDrafts } from '@/lib/report-prompt';
+import { closeStaleReportAlerts, loadReportPrompt, reportAlertDrafts } from '@/lib/report-prompt';
 import { MIGRATION_MISSING, isMissingAlertKind, isMissingSchema, warnOnce } from '@/lib/schema-guard';
 
 export const runtime = 'nodejs';
@@ -16,7 +16,7 @@ export async function GET() {
     if (!learner) return NextResponse.json({ error: 'Sign in to see alerts.' }, { status: 401 });
 
     const report = await loadReportPrompt(supabase, learner);
-    await closeUploadedReportAlerts(supabase, learner.studentId, report.uploaded);
+    await closeStaleReportAlerts(supabase, learner.studentId, report);
     // Report alerts go in their own batch so a failure there never drops exam alerts.
     for (const drafts of [await buildAlerts(supabase, learner), reportAlertDrafts(report)]) {
       if (!drafts.length) continue;

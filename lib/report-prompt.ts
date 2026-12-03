@@ -57,11 +57,17 @@ export function reportAlertDrafts({ prompt, expiredSnooze }: ReportPromptState, 
 }
 
 
-/** Mark unread report alerts read once that report is uploaded (the learner's own client may update read_at). */
-export async function closeUploadedReportAlerts(supabase: SupabaseClient, studentId: string, uploaded: ReportPromptState['uploaded']) {
-  for (const u of uploaded) {
-    await supabase.from('learner_alerts').update({ read_at: new Date().toISOString() })
-      .eq('student_id', studentId).eq('kind', 'report_needed').is('read_at', null)
-      .like('dedupe_key', `report:${u.academicYear}:t${u.term}%`);
-  }
+/**
+ * Mark read every unread report alert except the one for the report Fundza asks for today: a report
+ * that was uploaded, or one Fundza stopped asking for (after Term 1, or the grade changed), no longer
+ * needs the learner. Nothing is closed while the prompt is off (migration missing or a failed read).
+ * The learner's own client may update read_at.
+ */
+export async function closeStaleReportAlerts(supabase: SupabaseClient, studentId: string, { enabled, prompt }: ReportPromptState) {
+  if (!enabled) return;
+  let query = supabase.from('learner_alerts').update({ read_at: new Date().toISOString() })
+    .eq('student_id', studentId).eq('kind', 'report_needed').is('read_at', null);
+  if (prompt) query = query.not('dedupe_key', 'like', `report:${prompt.academicYear}:t${prompt.term}%`);
+  const { error } = await query;
+  if (error) console.error('closing report alerts failed', error);
 }
