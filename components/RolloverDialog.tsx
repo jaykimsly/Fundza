@@ -115,11 +115,9 @@ export default function RolloverDialog({ student, onDone }: { student: { id: str
   const answer = async (passed: boolean) => {
     setBusy(true); setError('');
     const grade = passed ? prompt.fromGrade + 1 : prompt.fromGrade;
-    // Saved unconfirmed so the picker resumes if the learner leaves before saving subjects.
-    const { error: saveError } = await supabase.from('enrolments').upsert(
-      { student_id: student.id, academic_year: prompt.year, grade, passed, confirmed_at: null, source: 'rollover', updated_at: new Date().toISOString() },
-      { onConflict: 'student_id,academic_year' },
-    );
+    // Saved unconfirmed so the picker resumes if the learner leaves before saving subjects. Learners
+    // cannot write enrolments directly; answer_rollover checks the year and that the grade follows.
+    const { error: saveError } = await supabase.rpc('answer_rollover', { p_year: prompt.year, p_grade: grade, p_passed: passed });
     setBusy(false);
     if (saveError) { setError('We could not save your answer. Try again.'); return; }
     setPrompt({ ...prompt, step: 'subjects', toGrade: grade, passed });
