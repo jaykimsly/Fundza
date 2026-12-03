@@ -41,6 +41,8 @@ export type ExamDates = {
   term: { year: number; term: number; week: number; weeks: number; phase: string; label: string } | null;
   windows: ExamWindow[];
   papers: ExamPaper[];
+  /** True when the learner's subjects are known, so `mine` marks their own papers (see papersLeft). */
+  subjectsKnown: boolean;
 } & CalendarFacts;
 
 const DAY = 86_400_000;
@@ -117,7 +119,7 @@ export async function getExamDates(
   return {
     grade: opts.grade, province: opts.province, district: opts.district,
     term: term && phase ? { year: term.year, term: term.term, week: Math.min(term.week, term.weeks), weeks: term.weeks, phase: phase.phase, label: phase.label } : null,
-    windows, papers,
+    windows, papers, subjectsKnown: subjects.length > 0,
     ...calendarFacts(today),
   };
 }

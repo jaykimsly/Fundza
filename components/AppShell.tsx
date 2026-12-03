@@ -12,7 +12,8 @@ import AlertsMenu from '@/components/AlertsMenu';
 import { applyTheme, isThemeId, readAppliedTheme } from '@/lib/themes';
 import { loadEnrolmentYears, type EnrolmentYear } from '@/lib/enrolment-history';
 import { useToday } from '@/lib/use-today';
-import { calendarStatus, currentTerm, formatDay, formatShortDay, matricStage, nextTerm } from '@/lib/school-calendar';
+import { dayKey } from '@/lib/quest';
+import { calendarStatus, currentTerm, formatDay, formatShortDay, matricStage, nextTerm, ownPapersDone } from '@/lib/school-calendar';
 
 const PUBLIC_ROUTES = ['/login', '/auth', '/legal', '/landing', '/privacy', '/terms', '/copyright'];
 const REQUIRED_DOCUMENTS = ['terms', 'privacy', 'copyright', 'legal'] as const;
@@ -42,6 +43,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [checkingLegal, setCheckingLegal] = useState(true);
   const [showNav, setShowNav] = useState(false);
   const [learner, setLearner] = useState<{ grade: number | null; joinedAt: string | null; enrolments: EnrolmentYear[] | null } | null>(null);
+  // Whether the learner's own NSC papers are done, and on which day that was read (B7).
+  const [ownPapers, setOwnPapers] = useState<{ day: string; done: boolean } | null>(null);
   const isLegalRoute = useMemo(() => pathname === '/legal' || pathname.startsWith('/legal/'), [pathname]);
 
   useEffect(() => {
@@ -119,9 +122,21 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   // Re-renders at midnight, so the label and date move on while the app stays open.
   const today = useToday();
+  const day = dayKey(today);
   const term = currentTerm(today);
+  // A matric whose own papers are done waits for results, as on the home page (B7). Only a Grade 12
+  // in Term 4 can finish before the last NSC paper; exam dates are read again when the day changes.
+  const examTerm = learner?.grade === 12 && term?.term === 4;
+  useEffect(() => {
+    if (!examTerm) return;
+    let cancelled = false;
+    void fetch('/api/exam-dates', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (!cancelled && d) setOwnPapers({ day, done: ownPapersDone(d) }); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [day, examTerm]);
+  const papersDone = examTerm && ownPapers?.day === day && ownPapers.done;
   const upcoming = term ? null : nextTerm(today);
-  const matric = matricStage(learner?.grade, { today, joinedAt: learner?.joinedAt, enrolments: learner?.enrolments });
+  const matric = matricStage(learner?.grade, { today, joinedAt: learner?.joinedAt, enrolments: learner?.enrolments, papersDone });
   // Holidays and finished year-end exams replace the teaching-week label; matric stages come first.
   const calendar = calendarStatus(learner?.grade, today);
   const termLabel = matric

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { matricStage } from '../lib/school-calendar.ts';
+import { readFile } from 'node:fs/promises';
+import { matricStage, ownPapersDone, papersLeft } from '../lib/school-calendar.ts';
 
 const day = (iso) => new Date(`${iso}T09:00:00`);
 const wroteNsc = '2026-08-09T06:31:53Z';
@@ -49,4 +50,39 @@ test('a Grade 11 who moves up to Grade 12 in January does not get last year\'s r
 test('without enrolments (null) the sign-up date alone decides, as before the migration', () => {
   assert.equal(matricStage(12, { today: day('2027-01-20'), joinedAt: wroteNsc, enrolments: null })?.stage, 'results_out');
   assert.equal(matricStage(12, { today: day('2027-01-20'), joinedAt: '2026-12-02T10:00:00Z', enrolments: [{ academic_year: 2026, grade: 12 }] }), null);
+});
+
+// --- Own papers done: the home page and the app bar agree (B7) -------------------------------
+
+const examTerm = { phase: 'final_exams' };
+const paper = (mine) => ({ mine });
+
+test('papers left: the learner\'s own papers when their subjects are known, else any paper', () => {
+  assert.equal(papersLeft({ subjectsKnown: true, papers: [paper(false), paper(true)] }), true);
+  assert.equal(papersLeft({ subjectsKnown: true, papers: [paper(false)] }), false, 'only other subjects\' papers left');
+  assert.equal(papersLeft({ subjectsKnown: false, papers: [paper(false)] }), true, 'subjects unknown: any paper counts');
+  assert.equal(papersLeft(null), false, 'exam dates not loaded yet');
+});
+
+test('own papers done only in the NSC exam term once none of the learner\'s papers are left', () => {
+  assert.equal(ownPapersDone({ term: examTerm, subjectsKnown: true, papers: [paper(false)] }), true);
+  assert.equal(ownPapersDone({ term: examTerm, subjectsKnown: true, papers: [paper(true)] }), false);
+  assert.equal(ownPapersDone({ term: { phase: 'teaching' }, subjectsKnown: true, papers: [] }), false, 'not an exam term');
+  assert.equal(ownPapersDone({ term: null, subjectsKnown: true, papers: [] }), false, 'between terms');
+  assert.equal(ownPapersDone(null), false);
+});
+
+test('a matric whose own last paper was 20 Nov waits for results from 21 Nov (TC-044, P3-64)', () => {
+  const done = ownPapersDone({ term: examTerm, subjectsKnown: true, papers: [paper(false)] });
+  const stage = matricStage(12, { today: day('2026-11-21'), joinedAt: wroteNsc, enrolments: [{ academic_year: 2026, grade: 12 }], papersDone: done });
+  assert.equal(stage?.stage, 'results_pending');
+  assert.equal(stage?.daysToResults, 52);
+});
+
+test('the app bar and the home page both take papersDone from ownPapersDone', async () => {
+  const shell = await readFile('components/AppShell.tsx', 'utf8');
+  const home = await readFile('app/page.tsx', 'utf8');
+  assert.match(shell, /done: ownPapersDone\(d\)/);
+  assert.match(shell, /matricStage\(learner\?\.grade, \{[^}]*papersDone[^}]*\}\)/);
+  assert.match(home, /papersDone: ownPapersDone\(examDates\)/);
 });

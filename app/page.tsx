@@ -16,7 +16,7 @@ import { FestiveCard } from '@/components/FestivePlan';
 import { readFestivePrefs } from '@/lib/festive-plan';
 import ReportBanner from '@/components/ReportBanner';
 import RolloverDialog from '@/components/RolloverDialog';
-import { SCHOOL_HOLIDAYS, calendarStatus, formatDay, formatShortDay, matricStage, schoolYear, yearEndExamsDone } from '@/lib/school-calendar';
+import { SCHOOL_HOLIDAYS, calendarStatus, formatDay, formatShortDay, matricStage, schoolYear, yearEndExamsDone, ownPapersDone, papersLeft as hasPapersLeft } from '@/lib/school-calendar';
 import { festiveBreak, gradeInSchoolYear, type ReportPrompt } from '@/lib/school-progress';
 
 type StudentProfile = {
@@ -118,9 +118,10 @@ export default function Dashboard() {
   const term = examDates?.term ?? null;
   const myPapers = (examDates?.papers || []).filter((p) => p.mine);
   // Papers are upcoming only, so exam mode ends after the learner's last paper even while Term 4 runs on.
-  const papersLeft = subjects.length ? myPapers.length > 0 : (examDates?.papers.length ?? 0) > 0;
+  const papersLeft = hasPapersLeft(examDates);
   // A matric who has finished writing waits for results; no term work or exam prep applies.
-  const matric = matricStage(grade, { joinedAt: profile?.created_at, enrolments, papersDone: term?.phase === 'final_exams' && !papersLeft });
+  // AppShell uses the same ownPapersDone, so the app bar agrees (B7).
+  const matric = matricStage(grade, { today, joinedAt: profile?.created_at, enrolments, papersDone: ownPapersDone(examDates) });
   const examMode = !matric && term?.phase === 'final_exams' && papersLeft;
   const termLabel = term?.phase === 'final_exams' && !papersLeft ? 'NSC exams finished' : term?.label;
   // Holidays and finished year-end exams are not a normal teaching week.

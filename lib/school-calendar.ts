@@ -134,6 +134,26 @@ export function matricStage(
   };
 }
 
+/** Exam papers as /api/exam-dates returns them (lib/exam-dates.ts ExamDates). */
+type PapersForLearner = { term: { phase: string } | null; papers: Array<{ mine: boolean }>; subjectsKnown: boolean };
+
+/**
+ * Whether the learner still has papers to write: their own when their subjects are known, else any
+ * paper for the grade. Papers are upcoming only, so this turns false after the last one.
+ */
+export function papersLeft(dates: Pick<PapersForLearner, 'papers' | 'subjectsKnown'> | null | undefined): boolean {
+  if (!dates) return false;
+  return dates.subjectsKnown ? dates.papers.some((p) => p.mine) : dates.papers.length > 0;
+}
+
+/**
+ * In the NSC exam term with none of the learner's papers left, so they are waiting for results
+ * (matricStage `papersDone`). The home page and the app bar both use this, so they agree.
+ */
+export function ownPapersDone(dates: PapersForLearner | null | undefined): boolean {
+  return dates?.term?.phase === 'final_exams' && !papersLeft(dates);
+}
+
 export function formatDay(iso: string) {
   return toDate(iso).toLocaleDateString('en-ZA', { day: 'numeric', month: 'long' });
 }
