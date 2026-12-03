@@ -311,3 +311,36 @@ export function festiveSessions(preview: PlanSubject[], gaps: PlanGap[]): PlanSe
   for (let i = 0; queues.some((q) => i < q.length); i++) for (const q of queues) if (i < q.length) previewSessions.push(q[i]);
   return [...gapSessions, ...previewSessions];
 }
+
+type Rows<T> = { data: T[] | null };
+
+export type ReportPromptStateResult = {
+  /** False until migration 20261203130000 is applied (or the reads failed): no banner, no alerts. */
+  enabled: boolean;
+  prompt: ReportPrompt | null;
+  /** Report periods (year and term) already uploaded among the ones Fundza asks for. */
+  uploaded: Array<{ academicYear: number; term: number }>;
+  /** The last snooze of the current prompt that has run out, if any (so alerts can ask again). */
+  expiredSnooze: string | null;
+};
+
+/**
+ * The report prompt from the learner's rows. `schema` says whether the reads found the migration
+ * (see schemaState in lib/schema-guard.ts); without it, or after a failed read, nothing is asked.
+ */
+export function reportPromptState(
+  rows: { enrolments: Rows<Enrolment>; jobs: Rows<ReportUpload>; snoozes: Rows<ReportSnooze> },
+  { schema, currentGrade, today = new Date(), years, terms }: { schema: 'ready' | 'missing' | 'error'; currentGrade: number | null | undefined; today?: Date; years: AcademicYear[]; terms: Term[] },
+): ReportPromptStateResult {
+  if (schema !== 'ready') return { enabled: false, prompt: null, uploaded: [], expiredSnooze: null };
+  const snoozes = rows.snoozes.data || [];
+  const input = { currentGrade, enrolments: rows.enrolments.data || [], snoozes, today, years, terms };
+  const prompt = reportPrompt({ ...input, uploads: rows.jobs.data || [] });
+  // What would be asked if nothing were uploaded tells which uploaded periods to stop alerting about.
+  const unfiltered = prompt ?? reportPrompt({ ...input, uploads: [] });
+  const uploaded = !prompt && unfiltered ? [{ academicYear: unfiltered.academicYear, term: unfiltered.term }] : [];
+  const expiredSnooze = prompt && !prompt.snoozedUntil
+    ? snoozes.find((s) => s.academic_year === prompt.academicYear && s.term === prompt.term)?.snoozed_until ?? null
+    : null;
+  return { enabled: true, prompt, uploaded, expiredSnooze };
+}

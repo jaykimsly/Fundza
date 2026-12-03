@@ -6,6 +6,7 @@ import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { processAnalysisJobWithRetries } from '@/lib/report-analysis-worker';
 import { ACADEMIC_YEARS, TERMS } from '@/lib/school-calendar';
 import { reportAcademicYear } from '@/lib/school-progress';
+import { MIGRATION_MISSING, isMissingSchema, warnOnce, withSchemaFallback } from '@/lib/schema-guard';
 
 export const runtime = 'nodejs';
 export const maxDuration = 300;
@@ -33,9 +34,13 @@ export async function POST(request: NextRequest) {
     // it asked for; only this year or last year are accepted.
     const defaultYear = reportAcademicYear(term, new Date(), ACADEMIC_YEARS, TERMS);
     const reportYear = [defaultYear, defaultYear - 1].includes(Number(academicYear)) ? Number(academicYear) : defaultYear;
-    const { data: enrolment } = await supabase.from('enrolments').select('grade').eq('student_id', studentId).eq('academic_year', reportYear).maybeSingle();
+    const { data: enrolment, error: enrolmentError } = await supabase.from('enrolments').select('grade').eq('student_id', studentId).eq('academic_year', reportYear).maybeSingle();
     const askedGrade = Number(reportGrade);
-    const gradeThen: number | null = enrolment?.grade ?? ([10, 11, 12].includes(askedGrade) ? askedGrade : student.grade ?? null);
+    // Before the enrolments migration there is no grade history: use the current grade.
+    if (isMissingSchema(enrolmentError)) warnOnce('analyze:enrolments', `analyze: ${MIGRATION_MISSING}; filing reports under the current grade`);
+    const gradeThen: number | null = isMissingSchema(enrolmentError)
+      ? student.grade ?? null
+      : enrolment?.grade ?? ([10, 11, 12].includes(askedGrade) ? askedGrade : student.grade ?? null);
 
     let fingerprint = '';
     if (mode === 'text') {
@@ -103,7 +108,11 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ success:true, queued:true, retried:true, job:retried }, { status:202 });
       }
     }
-    const { data: job, error: insertError } = await supabase.from('analysis_jobs').insert({ id, student_id: studentId, user_id: user.id, status:'queued', file_name:fileName || 'uploaded-report', term:term || null, storage_path:storagePath || null, mime_type:mimeType || null, mode:mode || 'file', source_text:mode === 'text' ? String(content || '') : null, attempt_count:0, max_attempts:3, idempotency_key:idempotencyKey, document_id:documentId, academic_year:reportYear, report_grade:gradeThen }).select('id,status,file_name,term,created_at,updated_at').single();
+    const jobRow: Record<string, unknown> = { id, student_id: studentId, user_id: user.id, status:'queued', file_name:fileName || 'uploaded-report', term:term || null, storage_path:storagePath || null, mime_type:mimeType || null, mode:mode || 'file', source_text:mode === 'text' ? String(content || '') : null, attempt_count:0, max_attempts:3, idempotency_key:idempotencyKey, document_id:documentId };
+    // academic_year and report_grade arrive with migration 20261203130000; without it the job is queued without them.
+    const { data: job, error: insertError } = await withSchemaFallback((withNew) => supabase.from('analysis_jobs')
+      .insert(withNew ? { ...jobRow, academic_year:reportYear, report_grade:gradeThen } : jobRow)
+      .select('id,status,file_name,term,created_at,updated_at').single(), { label: 'analyze: analysis_jobs' });
     if (insertError || !job) { console.error('Analysis job creation failed:', insertError); return fail('The report could not be queued for analysis.', 'JOB_CREATE_FAILED', 500); }
     after(async () => { try { await processAnalysisJobWithRetries(job.id); } catch (error) { console.error('Background report analysis failed:', error); } });
     return NextResponse.json({ success:true, queued:true, job }, { status:202 });
