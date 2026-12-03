@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { ACADEMIC_YEARS, SCHOOL_HOLIDAYS, PUBLIC_HOLIDAYS, TERMS } from '../lib/school-calendar.ts';
 import {
   rolloverPrompt, carryOverSubjects, reportPrompt, reportAcademicYear, reportShowsPass, snoozeUntil,
-  festiveBreak, holidayStudyDays, spreadSessions, festiveSessions, MIN_SUBJECTS,
+  festiveBreak, holidayStudyDays, spreadSessions, festiveSessions, MIN_SUBJECTS, rolloverErrorMessage,
 } from '../lib/school-progress.ts';
 
 const day = (iso) => new Date(`${iso}T09:00:00`);
@@ -248,4 +248,20 @@ test('confirm_enrolment accepts only the current school year and at least MIN_SU
     assert.match(src, /import \{[^}]*\bMIN_SUBJECTS\b[^}]*\} from '@\/lib\/school-progress'/, file);
     assert.doesNotMatch(src, /const MIN_SUBJECTS =|< 6\b|least 6\b/, file);
   }
+});
+
+test('rollover errors never show the database message', () => {
+  const db = (message) => ({ message, code: '22023' });
+  assert.equal(rolloverErrorMessage(db('Choose at least 6 subjects'), 'subjects', 11), `Choose at least ${MIN_SUBJECTS} subjects.`);
+  assert.equal(rolloverErrorMessage(db('A subject is not offered in Grade 11'), 'subjects', 11), "One of these subjects isn't offered in Grade 11. Untick it and try again.");
+  assert.match(rolloverErrorMessage(db('Only the current school year can be confirmed'), 'ask'), /^The school year changed/);
+  assert.match(rolloverErrorMessage(db('This school year is already confirmed'), 'ask'), /already saved/);
+  const leak = 'duplicate key value violates unique constraint "enrolments_pkey"';
+  assert.equal(rolloverErrorMessage(db(leak), 'subjects', 11), 'We could not save your subjects. Try again.');
+  assert.equal(rolloverErrorMessage({ message: 'TypeError: Failed to fetch' }, 'ask'), 'We could not save your answer. Try again.');
+  assert.equal(rolloverErrorMessage(null, 'ask'), 'We could not save your answer. Try again.');
+});
+
+test('the rollover dialog does not render error.message', async () => {
+  assert.doesNotMatch(await readSource('components/RolloverDialog.tsx'), /\.message\b/);
 });

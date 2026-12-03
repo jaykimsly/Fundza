@@ -74,6 +74,20 @@ export function rolloverPrompt({
     : { year: year.year, fromGrade, step: 'ask', toGrade: null, passed: null, verified: year.verified };
 }
 
+/**
+ * What to tell the learner when a rollover save fails. The database's own message is never shown: the
+ * known refusals from answer_rollover() and confirm_enrolment() get a plain explanation, anything else
+ * (network, server) a generic "try again". Callers log the raw error.
+ */
+export function rolloverErrorMessage(error: { message?: string | null } | null | undefined, step: 'ask' | 'subjects', toGrade?: number | null): string {
+  const message = error?.message ?? '';
+  if (/current school year/i.test(message)) return 'The school year changed while this was open. Reload the page and try again.';
+  if (/already confirmed/i.test(message)) return 'Your grade for this year is already saved. Reload the page to see it.';
+  if (/at least \d+ subjects/i.test(message)) return `Choose at least ${MIN_SUBJECTS} subjects.`;
+  if (/not offered in grade/i.test(message)) return `One of these subjects isn't offered in Grade ${toGrade ?? 'this grade'}. Untick it and try again.`;
+  return step === 'ask' ? 'We could not save your answer. Try again.' : 'We could not save your subjects. Try again.';
+}
+
 /** Subject names without grade labels, case, punctuation or "HL"/"FAL" abbreviations, for matching across grades. */
 export function normaliseSubjectName(name: string) {
   return name

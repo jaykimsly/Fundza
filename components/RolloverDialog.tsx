@@ -5,7 +5,7 @@ import { Button, FormError } from '@/components/ui';
 import { supabase } from '@/lib/supabase';
 import { ACADEMIC_YEARS } from '@/lib/school-calendar';
 import { isMissingSchema } from '@/lib/schema-guard';
-import { MIN_SUBJECTS, carryOverSubjects, rolloverPrompt, type Enrolment, type RolloverPrompt } from '@/lib/school-progress';
+import { MIN_SUBJECTS, carryOverSubjects, rolloverErrorMessage, rolloverPrompt, type Enrolment, type RolloverPrompt } from '@/lib/school-progress';
 
 export type RolloverSubject = { subject_id: string; name: string; is_compulsory: boolean; selected: boolean; carried: boolean; current: number; target: number };
 
@@ -117,7 +117,7 @@ export default function RolloverDialog({ student, onDone }: { student: { id: str
     // cannot write enrolments directly; answer_rollover checks the year and that the grade follows.
     const { error: saveError } = await supabase.rpc('answer_rollover', { p_year: prompt.year, p_grade: grade, p_passed: passed });
     setBusy(false);
-    if (saveError) { setError('We could not save your answer. Try again.'); return; }
+    if (saveError) { console.error('Rollover answer failed', saveError); setError(rolloverErrorMessage(saveError, 'ask')); return; }
     setPrompt({ ...prompt, step: 'subjects', toGrade: grade, passed });
   };
 
@@ -132,7 +132,7 @@ export default function RolloverDialog({ student, onDone }: { student: { id: str
     setBusy(false);
     // confirm_enrolment comes with the migration; if it is missing, close quietly.
     if (isMissingSchema(saveError)) { setPrompt(null); return; }
-    if (saveError) { setError(`We could not save your subjects. Try again. (${saveError.message})`); return; }
+    if (saveError) { console.error('Rollover subjects failed', saveError); setError(rolloverErrorMessage(saveError, 'subjects', prompt.toGrade)); return; }
     setPrompt(null);
     onDone();
   };
