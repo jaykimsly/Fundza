@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 
 type Status = 'available' | 'degraded' | 'offline';
 
+const STATUS_POLL_MS = 5 * 60_000;
+
 const STATUS_META: Record<Status, { label: string; color: string; shadow: string }> = {
   available: { label: 'Available', color: '#22c55e', shadow: '0 0 0 4px rgba(34,197,94,.13)' },
   degraded: { label: 'Limited', color: '#f59e0b', shadow: '0 0 0 4px rgba(245,158,11,.14)' },
@@ -15,8 +17,11 @@ export default function ServiceStatusDot() {
 
   useEffect(() => {
     let cancelled = false;
+    let lastChecked = 0;
 
     const check = async () => {
+      if (document.visibilityState !== 'visible') return;
+      lastChecked = Date.now();
       try {
         const response = await fetch('/api/ai/health', { cache: 'no-store' });
         if (!response.ok) throw new Error(`Status request failed: ${response.status}`);
@@ -29,11 +34,18 @@ export default function ServiceStatusDot() {
       }
     };
 
+    // The status changes slowly, so check every few minutes and only while the tab is open.
+    const onVisible = () => {
+      if (Date.now() - lastChecked >= STATUS_POLL_MS) void check();
+    };
+
     void check();
-    const interval = window.setInterval(check, 30000);
+    const interval = window.setInterval(check, STATUS_POLL_MS);
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       cancelled = true;
       window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisible);
     };
   }, []);
 
