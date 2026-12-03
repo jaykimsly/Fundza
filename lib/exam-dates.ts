@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { currentTerm, gradeTermPhase } from '@/lib/school-calendar';
+import { calendarFacts, currentTerm, gradeTermPhase, type CalendarFacts } from '@/lib/school-calendar';
 
 export type ExamWindow = {
   id: string;
@@ -40,7 +40,7 @@ export type ExamDates = {
   term: { year: number; term: number; week: number; weeks: number; phase: string; label: string } | null;
   windows: ExamWindow[];
   papers: ExamPaper[];
-};
+} & CalendarFacts;
 
 const DAY = 86_400_000;
 const today0 = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
@@ -116,6 +116,7 @@ export async function getExamDates(
     grade: opts.grade, province: opts.province, district: opts.district,
     term: term && phase ? { year: term.year, term: term.term, week: Math.min(term.week, term.weeks), weeks: term.weeks, phase: phase.phase, label: phase.label } : null,
     windows, papers,
+    ...calendarFacts(today),
   };
 }
 

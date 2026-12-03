@@ -5,7 +5,9 @@ import { currentTerm, type MatricStage } from '@/lib/school-calendar';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 
-interface Props { studentId: string; matric?: MatricStage | null; onAnalysisComplete: (analysis: any, extractedSubjects?: any[]) => void; }
+/** The report Fundza is asking for (from /api/report-prompt): the uploader defaults to its term. */
+export type AskedReport = { term: string; academicYear: number; grade: number };
+interface Props { studentId: string; matric?: MatricStage | null; asked?: AskedReport | null; onAnalysisComplete: (analysis: any, extractedSubjects?: any[]) => void; }
 const NSC_RESULTS_TERM = 'NSC results';
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const REPORT_BUCKET = 'report-documents';
@@ -15,7 +17,7 @@ const ACTIVE = new Set(['queued','processing','extracting','validating','retryin
 function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)); }
 function safeName(name: string) { return name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-120) || 'report'; }
 
-export default function DocumentUploader({ studentId, matric, onAnalysisComplete }: Props) {
+export default function DocumentUploader({ studentId, matric, asked, onAnalysisComplete }: Props) {
   // Default to the term we are in now (from the school calendar).
   const [term, setTerm] = useState(() => { const t = currentTerm(); return t ? `Term ${t.term}` : 'Final Exam'; });
   const termPicked = useRef(false);
@@ -25,6 +27,12 @@ export default function DocumentUploader({ studentId, matric, onAnalysisComplete
     if (!matric || termPicked.current) return;
     setTerm(matric.stage === 'results_out' ? NSC_RESULTS_TERM : 'Term 3');
   }, [matric]);
+  useEffect(() => {
+    if (!asked || matric || termPicked.current) return;
+    setTerm(asked.term);
+  }, [asked, matric]);
+  // The asked-for report is filed under its school year and grade (a Term 4 report in January is last year's).
+  const filing = asked && term === asked.term ? { academicYear: asked.academicYear, reportGrade: asked.grade } : {};
   const termOptions = matric ? [NSC_RESULTS_TERM, 'Term 1', 'Term 2', 'Term 3'] : ['Term 1', 'Term 2', 'Term 3', 'Term 4', 'Final Exam'];
   const [fileName, setFileName] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -102,7 +110,7 @@ export default function DocumentUploader({ studentId, matric, onAnalysisComplete
       let storagePath: string | null = null;
       if (selectedFile) { setProgress('Uploading your report securely...'); storagePath = await uploadToStorage(selectedFile, user.id); }
       else setProgress('Queueing your report text...');
-      const res = await fetch('/api/analyze', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ storagePath, mimeType:selectedFile?.type || null, fileName:selectedFile?.name || 'pasted-text', content:selectedFile ? undefined : textContent, term, mode:selectedFile ? 'file' : 'text', studentId }) });
+      const res = await fetch('/api/analyze', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ storagePath, mimeType:selectedFile?.type || null, fileName:selectedFile?.name || 'pasted-text', content:selectedFile ? undefined : textContent, term, mode:selectedFile ? 'file' : 'text', studentId, ...filing }) });
       const data = await res.json().catch(() => null);
       if (!res.ok || data?.error) { setUploading(false); setError({ code:data?.code || 'API_ERROR', message:data?.error || 'The report could not be queued for review.' }); return; }
       if (data?.duplicate) {

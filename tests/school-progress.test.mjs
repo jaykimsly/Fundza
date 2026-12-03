@@ -1,0 +1,267 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { ACADEMIC_YEARS, SCHOOL_HOLIDAYS, PUBLIC_HOLIDAYS, TERMS } from '../lib/school-calendar.ts';
+import {
+  rolloverPrompt, carryOverSubjects, reportPrompt, reportAcademicYear, reportShowsPass, snoozeUntil,
+  festiveBreak, holidayStudyDays, spreadSessions, festiveSessions, MIN_SUBJECTS, rolloverErrorMessage,
+} from '../lib/school-progress.ts';
+
+const day = (iso) => new Date(`${iso}T09:00:00`);
+const years = ACADEMIC_YEARS;
+const terms = TERMS;
+const enrolled = (academic_year, grade, extra = {}) => ({ academic_year, grade, passed: null, confirmed_at: '2026-12-01T00:00:00Z', ...extra });
+
+// --- Rollover eligibility --------------------------------------------------------------------
+
+test('rollover: not asked before learners_start of the new year', () => {
+  assert.equal(rolloverPrompt({ enrolments: [enrolled(2026, 10)], currentGrade: 10, today: day('2027-01-12'), years }), null);
+});
+
+test('rollover: Grade 10 and 11 are asked on learners_start when their latest year is earlier', () => {
+  for (const grade of [10, 11]) {
+    const p = rolloverPrompt({ enrolments: [enrolled(2026, grade)], currentGrade: grade, today: day('2027-01-13'), years });
+    assert.deepEqual(p, { year: 2027, fromGrade: grade, step: 'ask', toGrade: null, passed: null, verified: true });
+  }
+  assert.equal(rolloverPrompt({ enrolments: [enrolled(2026, 10)], currentGrade: 10, today: day('2027-03-01'), years })?.step, 'ask');
+});
+
+test('rollover: Grade 12 is never asked', () => {
+  assert.equal(rolloverPrompt({ enrolments: [enrolled(2026, 12)], currentGrade: 12, today: day('2027-01-20'), years }), null);
+});
+
+test('rollover: not asked again once this year is confirmed', () => {
+  const enrolments = [enrolled(2026, 10), enrolled(2027, 11, { passed: true, confirmed_at: '2027-01-14T07:00:00Z' })];
+  assert.equal(rolloverPrompt({ enrolments, currentGrade: 11, today: day('2027-01-20'), years }), null);
+});
+
+test('rollover: confirmed as repeating is also final', () => {
+  const enrolments = [enrolled(2026, 10), enrolled(2027, 10, { passed: false, confirmed_at: '2027-01-14T07:00:00Z' })];
+  assert.equal(rolloverPrompt({ enrolments, currentGrade: 10, today: day('2027-02-01'), years }), null);
+});
+
+test('rollover: an answer without saved subjects resumes at the subject picker', () => {
+  const up = rolloverPrompt({ enrolments: [enrolled(2026, 10), { academic_year: 2027, grade: 11, passed: true, confirmed_at: null }], currentGrade: 10, today: day('2027-01-15'), years });
+  assert.equal(up?.step, 'subjects');
+  assert.equal(up?.toGrade, 11);
+  const repeat = rolloverPrompt({ enrolments: [enrolled(2026, 11), { academic_year: 2027, grade: 11, passed: false, confirmed_at: null }], currentGrade: 11, today: day('2027-01-15'), years });
+  assert.equal(repeat?.step, 'subjects');
+  assert.equal(repeat?.toGrade, 11);
+  assert.equal(repeat?.passed, false);
+});
+
+test('rollover: learners without enrolments use when they joined', () => {
+  assert.equal(rolloverPrompt({ enrolments: [], currentGrade: 10, joinedAt: '2026-06-01T08:00:00Z', today: day('2027-01-13'), years })?.fromGrade, 10);
+  assert.equal(rolloverPrompt({ enrolments: [], currentGrade: 10, joinedAt: '2027-01-13T08:00:00Z', today: day('2027-01-14'), years }), null);
+  assert.equal(rolloverPrompt({ enrolments: [], currentGrade: 10, joinedAt: null, today: day('2027-01-14'), years }), null);
+});
+
+test('rollover: a learner who signed up in the holidays for the year just ended is asked in January', () => {
+  const p = rolloverPrompt({ enrolments: [enrolled(2026, 11, { confirmed_at: '2026-12-20T10:00:00Z' })], currentGrade: 11, today: day('2027-01-13'), years });
+  assert.equal(p?.fromGrade, 11);
+});
+
+// --- Subject carry-over ----------------------------------------------------------------------
+
+test('carry-over matches subjects by name across grades and adds compulsory ones', () => {
+  const previous = [
+    { id: 'g10-math', name: 'Mathematics' },
+    { id: 'g10-eng', name: 'English FAL' },
+    { id: 'g10-phys', name: 'Physical Sciences (Grade 10)' },
+    { id: 'g10-dance', name: 'Dance Studies' },
+  ];
+  const catalogue = [
+    { id: 'g11-lo', name: 'Life Orientation', is_compulsory: true },
+    { id: 'g11-math', name: 'Mathematics', is_compulsory: false },
+    { id: 'g11-eng', name: 'English First Additional Language', is_compulsory: false },
+    { id: 'g11-phys', name: 'Physical Sciences', is_compulsory: false },
+    { id: 'g11-acc', name: 'Accounting', is_compulsory: false },
+  ];
+  const r = carryOverSubjects(previous, catalogue);
+  assert.deepEqual(r.selected, ['g11-lo', 'g11-math', 'g11-eng', 'g11-phys']);
+  assert.deepEqual(r.matches.map((m) => [m.from.id, m.to.id]), [['g10-math', 'g11-math'], ['g10-eng', 'g11-eng'], ['g10-phys', 'g11-phys']]);
+  assert.deepEqual(r.unmatched.map((u) => u.id), ['g10-dance']);
+});
+
+test('carry-over keeps Mathematics and Mathematical Literacy apart', () => {
+  const r = carryOverSubjects([{ id: 'a', name: 'Mathematical Literacy' }], [{ id: 'b', name: 'Mathematics' }, { id: 'c', name: 'Mathematical Literacy' }]);
+  assert.deepEqual(r.selected, ['c']);
+});
+
+// --- Report prompt per date ------------------------------------------------------------------
+
+const g10 = [enrolled(2026, 10)];
+
+test('3 Dec 2026 (Term 4, before closing day): ask for the 2026 Term 3 report, remind on 9 Dec', () => {
+  const p = reportPrompt({ currentGrade: 10, enrolments: g10, uploads: [], today: day('2026-12-03'), years, terms });
+  assert.deepEqual(p, { academicYear: 2026, term: 3, grade: 10, reason: 'term3_now', closingDay: '2026-12-09', snoozedUntil: null, verified: true });
+});
+
+test('3 Dec 2026: no prompt once the Term 3 report is uploaded', () => {
+  assert.equal(reportPrompt({ currentGrade: 10, enrolments: g10, uploads: [{ term: 'Term 3', academic_year: 2026 }], today: day('2026-12-03'), years, terms }), null);
+});
+
+test('9 Dec 2026 (closing day): ask for the Term 4 report', () => {
+  assert.equal(reportPrompt({ currentGrade: 10, enrolments: g10, uploads: [], today: day('2026-12-09'), years, terms })?.term, 4);
+});
+
+test('10 Dec 2026 (holidays): ask for the 2026 Term 4 report under Grade 10', () => {
+  const p = reportPrompt({ currentGrade: 10, enrolments: g10, uploads: [{ term: 'Term 3', academic_year: 2026 }], today: day('2026-12-10'), years, terms });
+  assert.deepEqual(p, { academicYear: 2026, term: 4, grade: 10, reason: 'term4_after_close', closingDay: '2026-12-09', snoozedUntil: null, verified: true });
+});
+
+test('20 Jan 2027 (Term 1): still ask for the 2026 Term 4 report under the grade they were then', () => {
+  const rolled = [...g10, enrolled(2027, 11, { passed: true, confirmed_at: '2027-01-14T07:00:00Z' })];
+  const p = reportPrompt({ currentGrade: 11, enrolments: rolled, uploads: [], today: day('2027-01-20'), years, terms });
+  assert.equal(p?.academicYear, 2026);
+  assert.equal(p?.term, 4);
+  assert.equal(p?.grade, 10);
+});
+
+test('20 Jan 2027: a Grade 11 who moved up to Grade 12 is asked for their Grade 11 report', () => {
+  const rolled = [enrolled(2026, 11), enrolled(2027, 12, { passed: true, confirmed_at: '2027-01-14T07:00:00Z' })];
+  assert.equal(reportPrompt({ currentGrade: 12, enrolments: rolled, uploads: [], today: day('2027-01-20'), years, terms })?.grade, 11);
+});
+
+test('20 Jan 2027: a Term 4 report filed as the final exam counts, a 2025 one does not', () => {
+  assert.equal(reportPrompt({ currentGrade: 10, enrolments: g10, uploads: [{ term: 'Final Exam', academic_year: 2026 }], today: day('2027-01-20'), years, terms }), null);
+  assert.equal(reportPrompt({ currentGrade: 10, enrolments: g10, uploads: [{ term: 'Term 4', academic_year: 2025 }], today: day('2027-01-20'), years, terms })?.term, 4);
+});
+
+test('1 Apr 2027 (after Term 1): no report prompt', () => {
+  assert.equal(reportPrompt({ currentGrade: 10, enrolments: g10, uploads: [], today: day('2027-04-01'), years, terms }), null);
+});
+
+test('report prompt is for Grades 10 and 11 only', () => {
+  assert.equal(reportPrompt({ currentGrade: 12, enrolments: [enrolled(2026, 12)], uploads: [], today: day('2026-12-03'), years, terms }), null);
+});
+
+test('"I don\'t have it yet" snoozes for 3 days, then the prompt is back', () => {
+  const now = day('2026-12-03');
+  const until = snoozeUntil(now);
+  assert.equal(until.getTime() - now.getTime(), 3 * 86_400_000);
+  const snoozes = [{ academic_year: 2026, term: 3, snoozed_until: until.toISOString() }];
+  assert.equal(reportPrompt({ currentGrade: 10, enrolments: g10, uploads: [], snoozes, today: day('2026-12-05'), years, terms })?.snoozedUntil, until.toISOString());
+  assert.equal(reportPrompt({ currentGrade: 10, enrolments: g10, uploads: [], snoozes, today: day('2026-12-06'), years, terms })?.snoozedUntil, null);
+  // A Term 3 snooze does not hide the Term 4 prompt after closing day.
+  assert.equal(reportPrompt({ currentGrade: 10, enrolments: g10, uploads: [], snoozes: [{ academic_year: 2026, term: 3, snoozed_until: '2026-12-12T00:00:00Z' }], today: day('2026-12-10'), years, terms })?.snoozedUntil, null);
+});
+
+test('a Term 4 report uploaded in January is filed under the year just ended', () => {
+  assert.equal(reportAcademicYear('Term 4', day('2027-01-20'), years, terms), 2026);
+  assert.equal(reportAcademicYear('Term 4', day('2026-12-20'), years, terms), 2026);
+  assert.equal(reportAcademicYear('Term 1', day('2027-03-01'), years, terms), 2027);
+  assert.equal(reportAcademicYear('Term 4', day('2027-12-01'), years, terms), 2027);
+});
+
+// --- Festive plan ----------------------------------------------------------------------------
+
+test('promotion from report marks: 40% in a Home Language and two more, 30% in three more', () => {
+  const pass = [
+    { name: 'isiZulu Home Language', percentage: 55 }, { name: 'English First Additional Language', percentage: 48 },
+    { name: 'Mathematical Literacy', percentage: 41 }, { name: 'Life Orientation', percentage: 70 },
+    { name: 'Geography', percentage: 33 }, { name: 'History', percentage: 31 }, { name: 'Tourism', percentage: 22 },
+  ];
+  assert.equal(reportShowsPass(pass), true);
+  assert.equal(reportShowsPass(pass.map((s) => (s.name.includes('Home') ? { ...s, percentage: 38 } : s))), false);
+  assert.equal(reportShowsPass(pass.slice(0, 4)), null);
+});
+
+test('festive plan opens after year-end exams or in the year-end break, for Grades 10 and 11', () => {
+  assert.equal(festiveBreak({ grade: 10, examsDone: true, today: day('2026-12-03'), holidays: SCHOOL_HOLIDAYS })?.id, '2026-year-end-break');
+  assert.equal(festiveBreak({ grade: 11, examsDone: false, today: day('2026-12-20'), holidays: SCHOOL_HOLIDAYS })?.id, '2026-year-end-break');
+  assert.equal(festiveBreak({ grade: 10, examsDone: false, today: day('2026-11-20'), holidays: SCHOOL_HOLIDAYS }), null);
+  assert.equal(festiveBreak({ grade: 12, examsDone: true, today: day('2026-12-03'), holidays: SCHOOL_HOLIDAYS }), null);
+  assert.equal(festiveBreak({ grade: 10, examsDone: false, today: day('2027-01-14'), holidays: SCHOOL_HOLIDAYS }), null);
+});
+
+test('study days skip 16, 25, 26 Dec and 1 Jan unless the learner opts in', () => {
+  const holiday = SCHOOL_HOLIDAYS.find((h) => h.id === '2026-year-end-break');
+  const days = holidayStudyDays({ holiday, today: day('2026-12-03'), publicHolidays: PUBLIC_HOLIDAYS });
+  assert.equal(days[0], '2026-12-10');
+  assert.equal(days.at(-1), '2027-01-12');
+  for (const d of ['2026-12-16', '2026-12-25', '2026-12-26', '2027-01-01']) assert.ok(!days.includes(d), d);
+  assert.equal(days.length, 34 - 4);
+  const all = holidayStudyDays({ holiday, today: day('2026-12-03'), publicHolidays: PUBLIC_HOLIDAYS, includePublicHolidays: true });
+  assert.equal(all.length, 34);
+  assert.equal(holidayStudyDays({ holiday, today: day('2026-12-27'), publicHolidays: PUBLIC_HOLIDAYS })[0], '2026-12-27');
+});
+
+test('a Sunday holiday is skipped on its observed Monday too', () => {
+  const holiday = SCHOOL_HOLIDAYS.find((h) => h.id === '2027-year-end-break');
+  const days = holidayStudyDays({ holiday, today: day('2027-12-09'), publicHolidays: PUBLIC_HOLIDAYS });
+  assert.ok(!days.includes('2027-12-26'));
+  assert.ok(!days.includes('2027-12-27'));
+});
+
+test('sessions spread evenly from the first day, never on a skipped day', () => {
+  const days = ['d1', 'd2', 'd3', 'd4', 'd5', 'd6'];
+  assert.deepEqual(spreadSessions(['a', 'b', 'c'], days).map((s) => s.day), ['d1', 'd3', 'd5']);
+  assert.deepEqual(spreadSessions(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], ['d1', 'd2']).map((s) => s.day), ['d1', 'd1', 'd1', 'd1', 'd2', 'd2', 'd2', 'd2']);
+  assert.deepEqual(spreadSessions([], days), []);
+});
+
+test('plan sessions: report gaps first (weakest first), then preview topics interleaved by subject', () => {
+  const sessions = festiveSessions(
+    [{ subject: 'Mathematics', topics: [{ id: 'm1', name: 'Exponents' }, { id: 'm2', name: 'Equations' }] }, { subject: 'Tourism', topics: [] }, { subject: 'Geography', topics: [{ id: 'g1', name: 'Climatology' }] }],
+    [{ subject: 'Accounting', percentage: 45, topics: [] }, { subject: 'Mathematics', percentage: 32, topics: [{ id: 'w1', name: 'Functions' }] }],
+  );
+  assert.deepEqual(sessions.map((s) => `${s.kind}:${s.subject}:${s.topic?.name ?? '-'}`), [
+    'gap:Mathematics:Functions', 'gap:Accounting:-', 'preview:Mathematics:Exponents', 'preview:Geography:Climatology', 'preview:Mathematics:Equations',
+  ]);
+});
+
+// --- Guards from the review against decision 0039 ------------------------------------------
+
+const readSource = async (path) => (await import('node:fs/promises')).readFile(path, 'utf8');
+const ENROLMENTS_MIGRATION = 'supabase/migrations/20261203130000_enrolments_and_report_prompts.sql';
+
+test('learners only read enrolments; writes go through confirm_enrolment and answer_rollover', async () => {
+  const sql = await readSource(ENROLMENTS_MIGRATION);
+  for (const table of ['enrolments', 'enrolment_subjects']) {
+    const policies = [...sql.matchAll(new RegExp(`create policy "[^"]+" on public\\.${table} for (\\w+)`, 'g'))].map((m) => m[1]);
+    assert.deepEqual(policies, ['select'], `${table} policies`);
+  }
+  assert.match(sql, /create or replace function public\.answer_rollover\([^)]*\)[\s\S]*?security definer/);
+  for (const file of ['components/RolloverDialog.tsx', 'app/setup/page.tsx', 'app/profile/edit/page.tsx']) {
+    assert.doesNotMatch(await readSource(file), /from\('enrolment(s|_subjects)'\)\.(insert|upsert|update|delete)/, file);
+  }
+});
+
+test('the enrolment and report backfills read the calendar tables instead of fixed dates or years', async () => {
+  const sql = await readSource(ENROLMENTS_MIGRATION);
+  assert.doesNotMatch(sql, /'20\d\d-\d\d-\d\d'/);
+  assert.doesNotMatch(sql, /\b20(26|27)\b/);
+  assert.match(sql, /school_year_of\(/);
+});
+
+test('the closing-day Term 4 reminder is not written ahead of its date as a second alert', async () => {
+  assert.doesNotMatch(await readSource('lib/report-prompt.ts'), /t4:reminder/);
+});
+
+test('confirm_enrolment accepts only the current school year and at least MIN_SUBJECTS subjects', async () => {
+  const sql = await readSource(ENROLMENTS_MIGRATION);
+  const body = /create or replace function public\.confirm_enrolment[\s\S]*?\n\$\$;/.exec(sql)?.[0] ?? '';
+  assert.match(body, /p_year is distinct from public\.school_year_of\(/);
+  assert.equal(Number(/array_length\(v_ids, 1\), 0\) < (\d+)/.exec(body)?.[1]), MIN_SUBJECTS);
+  for (const file of ['components/RolloverDialog.tsx', 'app/setup/page.tsx', 'app/profile/edit/page.tsx']) {
+    const src = await readSource(file);
+    assert.match(src, /import \{[^}]*\bMIN_SUBJECTS\b[^}]*\} from '@\/lib\/school-progress'/, file);
+    assert.doesNotMatch(src, /const MIN_SUBJECTS =|< 6\b|least 6\b/, file);
+  }
+});
+
+test('rollover errors never show the database message', () => {
+  const db = (message) => ({ message, code: '22023' });
+  assert.equal(rolloverErrorMessage(db('Choose at least 6 subjects'), 'subjects', 11), `Choose at least ${MIN_SUBJECTS} subjects.`);
+  assert.equal(rolloverErrorMessage(db('A subject is not offered in Grade 11'), 'subjects', 11), "One of these subjects isn't offered in Grade 11. Untick it and try again.");
+  assert.match(rolloverErrorMessage(db('Only the current school year can be confirmed'), 'ask'), /^The school year changed/);
+  assert.match(rolloverErrorMessage(db('This school year is already confirmed'), 'ask'), /already saved/);
+  const leak = 'duplicate key value violates unique constraint "enrolments_pkey"';
+  assert.equal(rolloverErrorMessage(db(leak), 'subjects', 11), 'We could not save your subjects. Try again.');
+  assert.equal(rolloverErrorMessage({ message: 'TypeError: Failed to fetch' }, 'ask'), 'We could not save your answer. Try again.');
+  assert.equal(rolloverErrorMessage(null, 'ask'), 'We could not save your answer. Try again.');
+});
+
+test('the rollover dialog does not render error.message', async () => {
+  assert.doesNotMatch(await readSource('components/RolloverDialog.tsx'), /\.message\b/);
+});

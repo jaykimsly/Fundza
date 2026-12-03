@@ -5,14 +5,22 @@
  * dates live in the database (assessment_windows, exam_timetable) and are served by
  * /api/exam-dates; TERMS mirrors public.school_terms for synchronous UI labels.
  *
+ * ACADEMIC_YEARS, SCHOOL_HOLIDAYS and PUBLIC_HOLIDAYS mirror the tables of the same names, and
+ * YEAR_END_WINDOWS mirrors the year_end / nsc_final rows of public.assessment_windows
+ * (tests/school-year.test.mjs compares them with the migration seed rows).
+ *
  * Sources:
  * - 2026 NSC final exams: DBE 2026 NSC timetable (written papers 13 Oct – 26 Nov 2026).
- * - 2027 terms: DBE "Published 2027 School Calendar", Government Gazette 52178.
+ * - 2026 calendar: DBE 2026 Calendar for Public Schools, Government Gazette 52177 (Notice 5901).
+ * - 2027 calendar: DBE "Published 2027 School Calendar", Government Gazette 52178 (Notice 5902).
+ * - Public holidays: Public Holidays Act 36 of 1994 (a Sunday holiday moves to the Monday).
  */
 
 export type Term = { year: number; term: 1 | 2 | 3 | 4; start: string; end: string };
-// 2026 dates are the approximate public-school calendar; verify against the 2026 gazette when the DB table lands.
 export const TERMS: Term[] = [
+  { year: 2026, term: 1, start: '2026-01-14', end: '2026-03-27' },
+  { year: 2026, term: 2, start: '2026-04-08', end: '2026-06-26' },
+  { year: 2026, term: 3, start: '2026-07-21', end: '2026-09-23' },
   { year: 2026, term: 4, start: '2026-10-06', end: '2026-12-09' },
   { year: 2027, term: 1, start: '2027-01-13', end: '2027-03-19' },
   { year: 2027, term: 2, start: '2027-04-06', end: '2027-06-25' },
@@ -79,12 +87,17 @@ export type MatricStage = {
 
 /**
  * Where a Grade 12 who wrote the NSC stands between finishing their papers and the end of re-marks.
- * Learners have no academic year, so an account created after the last paper is taken to belong to
- * next year's matrics. `papersDone` lets a learner whose own last paper was earlier switch sooner.
+ * An account created after the last paper is taken to belong to next year's matrics. When the
+ * learner's enrolments are known, only one enrolled in Grade 12 in the exam year wrote it, so a
+ * Grade 11 who moves up in January does not get last year's results. Without them (null, e.g.
+ * before migration 20261203130000) the sign-up date alone decides. `papersDone` lets a learner whose
+ * own last paper was earlier switch sooner.
  */
 export function matricStage(
   grade: number | null | undefined,
-  { today = new Date(), joinedAt, papersDone = false }: { today?: Date; joinedAt?: string | null; papersDone?: boolean } = {},
+  { today = new Date(), joinedAt, papersDone = false, enrolments = null }: {
+    today?: Date; joinedAt?: string | null; papersDone?: boolean; enrolments?: Array<{ academic_year: number; grade: number }> | null;
+  } = {},
 ): MatricStage | null {
   if (grade !== 12) return null;
   const t = startOfDay(today).getTime();
@@ -92,6 +105,7 @@ export function matricStage(
   if (!nsc) return null;
   const lastPaper = toDate(nsc.lastPaper).getTime();
   if (joinedAt && new Date(joinedAt).getTime() >= lastPaper + DAY) return null;
+  if (enrolments && !enrolments.some((e) => e.academic_year === nsc.examYear && e.grade === 12)) return null;
   if (!papersDone && t <= lastPaper) return null;
   const released = toDate(nsc.released).getTime();
   return {
@@ -108,7 +122,248 @@ export function formatDay(iso: string) {
   return toDate(iso).toLocaleDateString('en-ZA', { day: 'numeric', month: 'long' });
 }
 
+/**
+ * "9 Dec", or "Wed, 9 Dec" with the weekday. en-ZA pads the day to "09" when the month is short,
+ * so the day number is added by hand.
+ */
+export function formatShortDay(iso: string, { weekday = false }: { weekday?: boolean } = {}) {
+  const d = toDate(iso);
+  const day = `${d.getDate()} ${d.toLocaleDateString('en-ZA', { month: 'short' })}`;
+  return weekday ? `${d.toLocaleDateString('en-ZA', { weekday: 'short' })}, ${day}` : day;
+}
+
 export function formatRange(start: string, end: string) {
-  const fmt = (iso: string) => toDate(iso).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' });
-  return `${fmt(start)} – ${fmt(end)} ${toDate(end).getFullYear()}`;
+  return `${formatShortDay(start)} – ${formatShortDay(end)} ${toDate(end).getFullYear()}`;
+}
+
+/** School start and end for learners and educators (mirrors public.academic_years). */
+export type AcademicYear = {
+  year: number;
+  learners_start: string;
+  learners_end: string;
+  educators_start: string;
+  educators_end: string;
+  verified: boolean;
+};
+export const ACADEMIC_YEARS: AcademicYear[] = [
+  { year: 2026, learners_start: '2026-01-14', learners_end: '2026-12-09', educators_start: '2026-01-12', educators_end: '2026-12-11', verified: true },
+  { year: 2027, learners_start: '2027-01-13', learners_end: '2027-12-08', educators_start: '2027-01-11', educators_end: '2027-12-10', verified: true },
+];
+
+/** DBE school holidays for learners (mirrors public.school_holidays). */
+export type SchoolHoliday = {
+  id: string;
+  year: number;
+  name: string;
+  start_date: string;
+  end_date: string;
+  kind: 'term_break' | 'special';
+  verified: boolean;
+};
+export const SCHOOL_HOLIDAYS: SchoolHoliday[] = [
+  { id: '2026-term1-break', year: 2026, name: 'Term 1 school holidays', start_date: '2026-03-28', end_date: '2026-04-07', kind: 'term_break', verified: true },
+  { id: '2026-special-06-15', year: 2026, name: 'Special school holiday', start_date: '2026-06-15', end_date: '2026-06-15', kind: 'special', verified: true },
+  { id: '2026-term2-break', year: 2026, name: 'Mid-year school holidays', start_date: '2026-06-27', end_date: '2026-07-20', kind: 'term_break', verified: true },
+  { id: '2026-term3-break', year: 2026, name: 'Term 3 school holidays', start_date: '2026-09-24', end_date: '2026-10-05', kind: 'term_break', verified: true },
+  { id: '2026-year-end-break', year: 2026, name: 'Year-end school holidays', start_date: '2026-12-10', end_date: '2027-01-12', kind: 'term_break', verified: true },
+  { id: '2027-term1-break', year: 2027, name: 'Term 1 school holidays', start_date: '2027-03-20', end_date: '2027-04-05', kind: 'term_break', verified: true },
+  { id: '2027-special-04-26', year: 2027, name: 'Special school holiday', start_date: '2027-04-26', end_date: '2027-04-26', kind: 'special', verified: true },
+  { id: '2027-term2-break', year: 2027, name: 'Mid-year school holidays', start_date: '2027-06-26', end_date: '2027-07-19', kind: 'term_break', verified: true },
+  { id: '2027-term3-break', year: 2027, name: 'Term 3 school holidays', start_date: '2027-09-23', end_date: '2027-10-04', kind: 'term_break', verified: true },
+  { id: '2027-year-end-break', year: 2027, name: 'Year-end school holidays', start_date: '2027-12-09', end_date: '2028-01-11', kind: 'term_break', verified: true },
+];
+
+/**
+ * Public holidays (mirrors public.public_holidays). `observed_date` is the Monday when the holiday
+ * falls on a Sunday (Public Holidays Act 36 of 1994), otherwise the date itself.
+ */
+export type PublicHoliday = { date: string; name: string; observed_date: string; verified: boolean };
+export const PUBLIC_HOLIDAYS: PublicHoliday[] = [
+  { date: '2026-01-01', name: "New Year's Day", observed_date: '2026-01-01', verified: true },
+  { date: '2026-03-21', name: 'Human Rights Day', observed_date: '2026-03-21', verified: true },
+  { date: '2026-04-03', name: 'Good Friday', observed_date: '2026-04-03', verified: true },
+  { date: '2026-04-06', name: 'Family Day', observed_date: '2026-04-06', verified: true },
+  { date: '2026-04-27', name: 'Freedom Day', observed_date: '2026-04-27', verified: true },
+  { date: '2026-05-01', name: "Workers' Day", observed_date: '2026-05-01', verified: true },
+  { date: '2026-06-16', name: 'Youth Day', observed_date: '2026-06-16', verified: true },
+  { date: '2026-08-09', name: "National Women's Day", observed_date: '2026-08-10', verified: true },
+  { date: '2026-09-24', name: 'Heritage Day', observed_date: '2026-09-24', verified: true },
+  { date: '2026-11-04', name: 'Local government elections', observed_date: '2026-11-04', verified: true },
+  { date: '2026-12-16', name: 'Day of Reconciliation', observed_date: '2026-12-16', verified: true },
+  { date: '2026-12-25', name: 'Christmas Day', observed_date: '2026-12-25', verified: true },
+  { date: '2026-12-26', name: 'Day of Goodwill', observed_date: '2026-12-26', verified: true },
+  { date: '2027-01-01', name: "New Year's Day", observed_date: '2027-01-01', verified: true },
+  { date: '2027-03-21', name: 'Human Rights Day', observed_date: '2027-03-22', verified: true },
+  { date: '2027-03-26', name: 'Good Friday', observed_date: '2027-03-26', verified: true },
+  { date: '2027-03-29', name: 'Family Day', observed_date: '2027-03-29', verified: true },
+  { date: '2027-04-27', name: 'Freedom Day', observed_date: '2027-04-27', verified: true },
+  { date: '2027-05-01', name: "Workers' Day", observed_date: '2027-05-01', verified: true },
+  { date: '2027-06-16', name: 'Youth Day', observed_date: '2027-06-16', verified: true },
+  { date: '2027-08-09', name: "National Women's Day", observed_date: '2027-08-09', verified: true },
+  { date: '2027-09-24', name: 'Heritage Day', observed_date: '2027-09-24', verified: true },
+  { date: '2027-12-16', name: 'Day of Reconciliation', observed_date: '2027-12-16', verified: true },
+  { date: '2027-12-25', name: 'Christmas Day', observed_date: '2027-12-25', verified: true },
+  { date: '2027-12-26', name: 'Day of Goodwill', observed_date: '2027-12-27', verified: true },
+];
+
+/** Year-end exam windows per grade (mirrors the year_end and nsc_final rows of public.assessment_windows). */
+export type YearEndWindow = { id: string; kind: 'year_end' | 'nsc_final'; grades: number[]; start_date: string; end_date: string; verified: boolean };
+export const YEAR_END_WINDOWS: YearEndWindow[] = [
+  { id: 'nsc-2026', kind: 'nsc_final', grades: [12], start_date: '2026-10-13', end_date: '2026-11-26', verified: true },
+  { id: 'year-end-2026', kind: 'year_end', grades: [10, 11], start_date: '2026-11-02', end_date: '2026-11-27', verified: false },
+  { id: 'year-end-2027', kind: 'year_end', grades: [10, 11], start_date: '2027-11-01', end_date: '2027-11-26', verified: false },
+  { id: 'nsc-2027', kind: 'nsc_final', grades: [12], start_date: '2027-10-12', end_date: '2027-11-26', verified: false },
+];
+
+const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const within = (t: number, start: string, end: string) => t >= toDate(start).getTime() && t <= toDate(end).getTime();
+
+/**
+ * The school year a day belongs to: the latest year that has started for learners. The year-end
+ * holidays (into early January) belong to the year that just ended, so `day > learners_end` means
+ * that year's school has closed. Null before the first seeded year.
+ */
+export function schoolYear(today = new Date()): AcademicYear | null {
+  const t = startOfDay(today).getTime();
+  return [...ACADEMIC_YEARS].reverse().find((y) => toDate(y.learners_start).getTime() <= t) ?? null;
+}
+
+export type HolidayOn =
+  | { kind: 'public'; name: string; date: string; observed: boolean; verified: boolean }
+  | ({ kind: 'special' | 'term_break' } & SchoolHoliday);
+
+/**
+ * The holiday on a day, if any: a public holiday (on its date or its observed Monday) first, then a
+ * special school holiday, then a term break.
+ */
+export function holidayOn(today = new Date()): HolidayOn | null {
+  const day = isoDay(today);
+  const pub = PUBLIC_HOLIDAYS.find((h) => h.date === day || h.observed_date === day);
+  if (pub) return { kind: 'public', name: pub.name, date: pub.date, observed: pub.date !== day, verified: pub.verified };
+  const t = startOfDay(today).getTime();
+  const school = SCHOOL_HOLIDAYS.filter((h) => within(t, h.start_date, h.end_date));
+  return school.find((h) => h.kind === 'special') ?? school[0] ?? null;
+}
+
+/** The term break (between terms or over year end) a day falls in. */
+export function currentBreak(today = new Date()): SchoolHoliday | null {
+  const t = startOfDay(today).getTime();
+  return SCHOOL_HOLIDAYS.find((h) => h.kind === 'term_break' && within(t, h.start_date, h.end_date)) ?? null;
+}
+
+/** The next term break that starts after a day. */
+export function nextBreak(today = new Date()): SchoolHoliday | null {
+  const t = startOfDay(today).getTime();
+  return SCHOOL_HOLIDAYS
+    .filter((h) => h.kind === 'term_break' && toDate(h.start_date).getTime() > t)
+    .sort((a, b) => a.start_date.localeCompare(b.start_date))[0] ?? null;
+}
+
+/** True on a weekday when learners are at school: inside the school year and not a holiday of any kind. */
+export function isSchoolDay(today = new Date()): boolean {
+  const year = schoolYear(today);
+  if (!year) return false;
+  const d = startOfDay(today);
+  if (d.getDay() === 0 || d.getDay() === 6) return false;
+  if (d.getTime() > toDate(year.learners_end).getTime()) return false;
+  return !holidayOn(today);
+}
+
+/**
+ * True once the grade's year-end exams of the current school year are over (Grades 10-11: the
+ * year_end window; Grade 12: the NSC finals), through the year-end holidays until the next school
+ * year starts. `windows` defaults to the mirror; pass rows from /api/exam-dates to use live data.
+ */
+export function yearEndExamsDone(
+  grade: number | null | undefined,
+  today = new Date(),
+  windows: Array<Pick<YearEndWindow, 'kind' | 'grades' | 'end_date'>> = YEAR_END_WINDOWS,
+): boolean {
+  if (grade == null) return false;
+  const year = schoolYear(today);
+  if (!year) return false;
+  const kind = grade === 12 ? 'nsc_final' : 'year_end';
+  const t = startOfDay(today).getTime();
+  return windows.some((w) => w.kind === kind && w.grades.includes(grade) && Number(w.end_date.slice(0, 4)) === year.year && t > toDate(w.end_date).getTime());
+}
+
+/** The term that starts the day after a break ends (Term 1 when the break runs into January). */
+function termAfter(h: SchoolHoliday): { term: number; start: string } {
+  const d = toDate(h.end_date);
+  d.setDate(d.getDate() + 1);
+  const start = isoDay(d);
+  return { term: TERMS.find((x) => x.start === start)?.term ?? (d.getMonth() === 0 ? 1 : 0), start };
+}
+
+export type CalendarFacts = {
+  /** The school year today belongs to (the year just ended during the year-end holidays). */
+  academicYear: AcademicYear | null;
+  /** The term break today falls in, or else the next one. */
+  schoolBreak: (SchoolHoliday & { status: 'current' | 'next' }) | null;
+  /** Public holidays observed from today over the next year. */
+  publicHolidays: PublicHoliday[];
+};
+
+/** School year, current or next break, and upcoming public holidays (served by /api/exam-dates). */
+export function calendarFacts(today = new Date()): CalendarFacts {
+  const t = startOfDay(today).getTime();
+  const current = currentBreak(today);
+  const next = current ? null : nextBreak(today);
+  return {
+    academicYear: schoolYear(today),
+    schoolBreak: current ? { ...current, status: 'current' } : next ? { ...next, status: 'next' } : null,
+    publicHolidays: PUBLIC_HOLIDAYS.filter((h) => {
+      const observed = toDate(h.observed_date).getTime();
+      return observed >= t && observed < t + 366 * DAY;
+    }),
+  };
+}
+
+export type CalendarStatus = {
+  kind: 'public_holiday' | 'special_holiday' | 'school_holidays' | 'exams_done';
+  /** Short form for the app bar. */
+  label: string;
+  /** Longer form for the home page. */
+  sentence: string;
+  verified: boolean;
+};
+
+/**
+ * What a day is when it is not a normal teaching day for the grade, or null to show the term and
+ * week. Order: public holiday, special school holiday, term break, year-end exams done. Grade 12
+ * matric stages (matricStage) take priority over this and are applied by the caller.
+ */
+export function calendarStatus(grade: number | null | undefined, today = new Date()): CalendarStatus | null {
+  const status = rawCalendarStatus(grade, today);
+  // Dates not yet checked against a gazette are shown as provisional (decision 0039).
+  return status && !status.verified ? { ...status, label: `${status.label} (provisional)`, sentence: `${status.sentence} (provisional)` } : status;
+}
+
+function rawCalendarStatus(grade: number | null | undefined, today: Date): CalendarStatus | null {
+  const h = holidayOn(today);
+  if (h?.kind === 'public') {
+    const label = `${h.name}${h.observed ? ' (observed)' : ''} · public holiday`;
+    return { kind: 'public_holiday', label, sentence: label, verified: h.verified };
+  }
+  if (h?.kind === 'special') return { kind: 'special_holiday', label: h.name, sentence: `${h.name} · no school today`, verified: h.verified };
+  if (h?.kind === 'term_break') {
+    const next = termAfter(h);
+    const term = next.term ? `Term ${next.term}` : 'School';
+    return {
+      kind: 'school_holidays',
+      label: `School holidays · ${term} starts ${formatShortDay(next.start)}`,
+      sentence: `${h.name} until ${formatDay(h.end_date)} · ${term} starts ${formatDay(next.start)}`,
+      verified: h.verified,
+    };
+  }
+  const year = schoolYear(today);
+  if (year && yearEndExamsDone(grade, today) && startOfDay(today).getTime() <= toDate(year.learners_end).getTime()) {
+    return {
+      kind: 'exams_done',
+      label: `Year-end exams done · school closes ${formatShortDay(year.learners_end)}`,
+      sentence: `Year-end exams done · school closes ${formatDay(year.learners_end)}`,
+      verified: year.verified,
+    };
+  }
+  return null;
 }

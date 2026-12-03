@@ -10,7 +10,12 @@ import { Avatar, ProgressBar, StatTile } from '@/components/ui';
 import type { ExamDates } from '@/lib/exam-dates';
 import { practisedToday, type QuizAttempt } from '@/lib/quest';
 import { questStatsFrom } from '@/lib/quest-data';
-import { formatDay, matricStage } from '@/lib/school-calendar';
+import { loadEnrolmentYears, type EnrolmentYear } from '@/lib/enrolment-history';
+import { FestiveCard } from '@/components/FestivePlan';
+import ReportBanner from '@/components/ReportBanner';
+import RolloverDialog from '@/components/RolloverDialog';
+import { SCHOOL_HOLIDAYS, calendarStatus, formatDay, formatShortDay, matricStage, yearEndExamsDone } from '@/lib/school-calendar';
+import { festiveBreak, type ReportPrompt } from '@/lib/school-progress';
 
 type StudentProfile = {
   id: string;
@@ -40,6 +45,10 @@ export default function Dashboard() {
   const [avatarUrl, setAvatarUrl] = useState('');
   const [loading, setLoading] = useState(true);
   const [examDates, setExamDates] = useState<ExamDates | null>(null);
+  // The rollover, report banner and festive card switch on once migration 20261203130000 is applied.
+  const [schoolYearReady, setSchoolYearReady] = useState(false);
+  const [reportAsk, setReportAsk] = useState<ReportPrompt | null>(null);
+  const [enrolments, setEnrolments] = useState<EnrolmentYear[] | null>(null);
 
   useEffect(() => {
     const load = async () => {
@@ -58,14 +67,20 @@ export default function Dashboard() {
       localStorage.setItem('fundza_student', JSON.stringify(student));
       setProfile(student);
 
-      const [{ data: subjectRows }, { data: attemptRows }, { data: media }] = await Promise.all([
+      const [{ data: subjectRows }, { data: attemptRows }, { data: media }, enrolmentYears] = await Promise.all([
         supabase.from('student_subjects').select('id, current_percentage, target_percentage, priority, subjects_catalog(name, code, category, is_compulsory)').eq('student_id', student.id),
         supabase.from('quiz_attempts').select('score, total_questions, completed_at').eq('student_id', student.id).order('completed_at', { ascending: false }).limit(500),
         supabase.from('student_profile_media').select('avatar_path').eq('student_id', student.id).maybeSingle(),
+        loadEnrolmentYears(supabase, student.id),
       ]);
+      setEnrolments(enrolmentYears);
       setSubjects((subjectRows as unknown as StudentSubject[]) || []);
       // Exam windows and papers for this learner's grade, province and district.
       void fetch('/api/exam-dates', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((d) => d && setExamDates(d)).catch(() => {});
+      void fetch('/api/report-prompt', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((d) => {
+        setSchoolYearReady(d?.enabled === true);
+        setReportAsk(d?.prompt ?? null);
+      }).catch(() => {});
       setAttempts((attemptRows as QuizAttempt[]) || []);
       if (media?.avatar_path) {
         const { data } = await supabase.storage.from('student-identity').createSignedUrl(media.avatar_path, 3600);
@@ -93,11 +108,15 @@ export default function Dashboard() {
   // Papers are upcoming only, so exam mode ends after the learner's last paper even while Term 4 runs on.
   const papersLeft = subjects.length ? myPapers.length > 0 : (examDates?.papers.length ?? 0) > 0;
   // A matric who has finished writing waits for results; no term work or exam prep applies.
-  const matric = matricStage(grade, { joinedAt: profile?.created_at, papersDone: term?.phase === 'final_exams' && !papersLeft });
+  const matric = matricStage(grade, { joinedAt: profile?.created_at, enrolments, papersDone: term?.phase === 'final_exams' && !papersLeft });
   const examMode = !matric && term?.phase === 'final_exams' && papersLeft;
   const termLabel = term?.phase === 'final_exams' && !papersLeft ? 'NSC exams finished' : term?.label;
+  // Holidays and finished year-end exams are not a normal teaching week.
+  const calendar = calendarStatus(grade, today);
+  // Grades 10-11 after year-end exams or in the year-end break: the "Get ready for Grade N+1" plan.
+  const festive = festiveBreak({ grade, examsDone: yearEndExamsDone(grade, today), today, holidays: SCHOOL_HOLIDAYS });
   const nextPaper = myPapers[0];
-  const paperDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-ZA', { weekday: 'short', day: 'numeric', month: 'short' });
+  const paperDate = (iso: string) => formatShortDay(iso, { weekday: true });
 
   const optionalPractice = {
     title: 'Optional: keep your skills sharp',
@@ -195,12 +214,16 @@ export default function Dashboard() {
         <div>
           <p className="fd-section-label">Grade {grade ?? '–'}{schoolName ? ` · ${schoolName}` : ''}</p>
           <h1>Welcome back, {firstName}</h1>
-          <p>{matric ? `NSC ${matric.examYear} finished. ${matric.stage === 'results_pending' ? 'Here\u2019s what to do while you wait.' : 'Your results are out.'}` : <>{term ? `Term ${term.term}, week ${term.week} · ${termLabel}. ` : ''}Here&apos;s your mission for today.</>}</p>
+          <p>{matric ? `NSC ${matric.examYear} finished. ${matric.stage === 'results_pending' ? 'Here\u2019s what to do while you wait.' : 'Your results are out.'}` : <>{calendar ? `${calendar.sentence}. ` : term ? `Term ${term.term}, week ${term.week} · ${termLabel}. ` : ''}Here&apos;s your mission for today.</>}</p>
         </div>
       </header>
 
+      {profile && schoolYearReady && <RolloverDialog student={{ id: profile.id, grade: grade ?? null, created_at: profile.created_at }} onDone={() => window.location.reload()} />}
+
       <div className="fd-home-grid">
         <div className="fd-home-main">
+          {schoolYearReady && reportAsk && <ReportBanner initialPrompt={reportAsk} />}
+          {schoolYearReady && festive && grade && <FestiveCard grade={grade} breakEnd={festive.end_date} />}
           <section className="fd-mission" aria-labelledby="mission-title">
             <div className="fd-mission-top">
               <span className="fd-mission-tag"><AppIcon name="target" size={14} /> Today&apos;s mission</span>

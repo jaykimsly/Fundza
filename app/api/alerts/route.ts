@@ -3,6 +3,8 @@ import { getSupabaseServer } from '@/lib/supabase-server';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { learnerContext } from '@/lib/exam-dates';
 import { buildAlerts } from '@/lib/alerts';
+import { closeUploadedReportAlerts, loadReportPrompt, reportAlertDrafts } from '@/lib/report-prompt';
+import { MIGRATION_MISSING, isMissingAlertKind, isMissingSchema, warnOnce } from '@/lib/schema-guard';
 
 export const runtime = 'nodejs';
 
@@ -13,12 +15,17 @@ export async function GET() {
     const learner = await learnerContext(supabase);
     if (!learner) return NextResponse.json({ error: 'Sign in to see alerts.' }, { status: 401 });
 
-    const drafts = await buildAlerts(supabase, learner);
-    if (drafts.length) {
+    const report = await loadReportPrompt(supabase, learner);
+    await closeUploadedReportAlerts(supabase, learner.studentId, report.uploaded);
+    // Report alerts go in their own batch so a failure there never drops exam alerts.
+    for (const drafts of [await buildAlerts(supabase, learner), reportAlertDrafts(report)]) {
+      if (!drafts.length) continue;
       // Alerts are written by the server only; dedupe_key keeps each one unique per learner.
       const { error } = await getSupabaseAdmin().from('learner_alerts')
         .upsert(drafts.map((d) => ({ ...d, student_id: learner.studentId })), { onConflict: 'student_id,dedupe_key', ignoreDuplicates: true });
-      if (error) console.error('alert insert failed', error);
+      // Before the migration the report_needed kind is rejected; exam alerts are in the other batch.
+      if (isMissingAlertKind(error) || isMissingSchema(error)) warnOnce('alerts:report_needed', `alerts: ${MIGRATION_MISSING}; report alerts are off`);
+      else if (error) console.error('alert insert failed', error);
     }
 
     const { data } = await supabase.from('learner_alerts')
