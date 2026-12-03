@@ -10,6 +10,10 @@
  * (tests/school-year.test.mjs compares them with the migration seed rows).
  *
  * Sources:
+ * - 2023 (end of year only): DBE 2023 School Calendar, Government Gazette 46061 (Notice 1911), amended
+ *   for the 15 Dec 2023 public holiday; Term 1 uses the inland cluster dates and is unverified.
+ * - 2024 calendar: DBE 2024 School Calendar for Public Schools, Government Gazette 47192 (Notice 2339).
+ * - 2025 calendar: DBE 2025 Calendar for Public Schools, Government Gazette 47972 (Notice 2991).
  * - 2026 NSC final exams: DBE 2026 NSC timetable (written papers 13 Oct – 26 Nov 2026).
  * - 2026 calendar: DBE 2026 Calendar for Public Schools, Government Gazette 52177 (Notice 5901).
  * - 2027 calendar: DBE "Published 2027 School Calendar", Government Gazette 52178 (Notice 5902).
@@ -18,6 +22,18 @@
 
 export type Term = { year: number; term: 1 | 2 | 3 | 4; start: string; end: string };
 export const TERMS: Term[] = [
+  { year: 2023, term: 1, start: '2023-01-11', end: '2023-03-24' },
+  { year: 2023, term: 2, start: '2023-04-12', end: '2023-06-23' },
+  { year: 2023, term: 3, start: '2023-07-18', end: '2023-09-29' },
+  { year: 2023, term: 4, start: '2023-10-10', end: '2023-12-12' },
+  { year: 2024, term: 1, start: '2024-01-17', end: '2024-03-20' },
+  { year: 2024, term: 2, start: '2024-04-03', end: '2024-06-14' },
+  { year: 2024, term: 3, start: '2024-07-09', end: '2024-09-20' },
+  { year: 2024, term: 4, start: '2024-10-01', end: '2024-12-11' },
+  { year: 2025, term: 1, start: '2025-01-15', end: '2025-03-28' },
+  { year: 2025, term: 2, start: '2025-04-08', end: '2025-06-27' },
+  { year: 2025, term: 3, start: '2025-07-22', end: '2025-10-03' },
+  { year: 2025, term: 4, start: '2025-10-13', end: '2025-12-10' },
   { year: 2026, term: 1, start: '2026-01-14', end: '2026-03-27' },
   { year: 2026, term: 2, start: '2026-04-08', end: '2026-06-26' },
   { year: 2026, term: 3, start: '2026-07-21', end: '2026-09-23' },
@@ -140,6 +156,9 @@ export type AcademicYear = {
   verified: boolean;
 };
 export const ACADEMIC_YEARS: AcademicYear[] = [
+  { year: 2023, learners_start: '2023-01-11', learners_end: '2023-12-12', educators_start: '2023-01-09', educators_end: '2023-12-14', verified: false },
+  { year: 2024, learners_start: '2024-01-17', learners_end: '2024-12-11', educators_start: '2024-01-15', educators_end: '2024-12-13', verified: true },
+  { year: 2025, learners_start: '2025-01-15', learners_end: '2025-12-10', educators_start: '2025-01-13', educators_end: '2025-12-12', verified: true },
   { year: 2026, learners_start: '2026-01-14', learners_end: '2026-12-09', educators_start: '2026-01-12', educators_end: '2026-12-11', verified: true },
   { year: 2027, learners_start: '2027-01-13', learners_end: '2027-12-08', educators_start: '2027-01-11', educators_end: '2027-12-10', verified: true },
 ];
@@ -155,6 +174,18 @@ export type SchoolHoliday = {
   verified: boolean;
 };
 export const SCHOOL_HOLIDAYS: SchoolHoliday[] = [
+  { id: '2023-year-end-break', year: 2023, name: 'Year-end school holidays', start_date: '2023-12-13', end_date: '2024-01-16', kind: 'term_break', verified: true },
+  { id: '2024-term1-break', year: 2024, name: 'Term 1 school holidays', start_date: '2024-03-21', end_date: '2024-04-02', kind: 'term_break', verified: true },
+  { id: '2024-term2-break', year: 2024, name: 'Mid-year school holidays', start_date: '2024-06-15', end_date: '2024-07-08', kind: 'term_break', verified: true },
+  { id: '2024-term3-break', year: 2024, name: 'Term 3 school holidays', start_date: '2024-09-21', end_date: '2024-09-30', kind: 'term_break', verified: true },
+  { id: '2024-year-end-break', year: 2024, name: 'Year-end school holidays', start_date: '2024-12-12', end_date: '2025-01-14', kind: 'term_break', verified: true },
+  { id: '2025-term1-break', year: 2025, name: 'Term 1 school holidays', start_date: '2025-03-29', end_date: '2025-04-07', kind: 'term_break', verified: true },
+  { id: '2025-special-04-29', year: 2025, name: 'Special school holiday', start_date: '2025-04-29', end_date: '2025-04-29', kind: 'special', verified: true },
+  { id: '2025-special-04-30', year: 2025, name: 'Special school holiday', start_date: '2025-04-30', end_date: '2025-04-30', kind: 'special', verified: true },
+  { id: '2025-special-05-02', year: 2025, name: 'Special school holiday', start_date: '2025-05-02', end_date: '2025-05-02', kind: 'special', verified: true },
+  { id: '2025-term2-break', year: 2025, name: 'Mid-year school holidays', start_date: '2025-06-28', end_date: '2025-07-21', kind: 'term_break', verified: true },
+  { id: '2025-term3-break', year: 2025, name: 'Term 3 school holidays', start_date: '2025-10-04', end_date: '2025-10-12', kind: 'term_break', verified: true },
+  { id: '2025-year-end-break', year: 2025, name: 'Year-end school holidays', start_date: '2025-12-11', end_date: '2026-01-13', kind: 'term_break', verified: true },
   { id: '2026-term1-break', year: 2026, name: 'Term 1 school holidays', start_date: '2026-03-28', end_date: '2026-04-07', kind: 'term_break', verified: true },
   { id: '2026-special-06-15', year: 2026, name: 'Special school holiday', start_date: '2026-06-15', end_date: '2026-06-15', kind: 'special', verified: true },
   { id: '2026-term2-break', year: 2026, name: 'Mid-year school holidays', start_date: '2026-06-27', end_date: '2026-07-20', kind: 'term_break', verified: true },
@@ -173,6 +204,35 @@ export const SCHOOL_HOLIDAYS: SchoolHoliday[] = [
  */
 export type PublicHoliday = { date: string; name: string; observed_date: string; verified: boolean };
 export const PUBLIC_HOLIDAYS: PublicHoliday[] = [
+  { date: '2023-12-15', name: 'Rugby World Cup public holiday', observed_date: '2023-12-15', verified: true },
+  { date: '2023-12-16', name: 'Day of Reconciliation', observed_date: '2023-12-16', verified: true },
+  { date: '2023-12-25', name: 'Christmas Day', observed_date: '2023-12-25', verified: true },
+  { date: '2023-12-26', name: 'Day of Goodwill', observed_date: '2023-12-26', verified: true },
+  { date: '2024-01-01', name: "New Year's Day", observed_date: '2024-01-01', verified: true },
+  { date: '2024-03-21', name: 'Human Rights Day', observed_date: '2024-03-21', verified: true },
+  { date: '2024-03-29', name: 'Good Friday', observed_date: '2024-03-29', verified: true },
+  { date: '2024-04-01', name: 'Family Day', observed_date: '2024-04-01', verified: true },
+  { date: '2024-04-27', name: 'Freedom Day', observed_date: '2024-04-27', verified: true },
+  { date: '2024-05-01', name: "Workers' Day", observed_date: '2024-05-01', verified: true },
+  { date: '2024-05-29', name: 'National and provincial elections', observed_date: '2024-05-29', verified: true },
+  { date: '2024-06-16', name: 'Youth Day', observed_date: '2024-06-17', verified: true },
+  { date: '2024-08-09', name: "National Women's Day", observed_date: '2024-08-09', verified: true },
+  { date: '2024-09-24', name: 'Heritage Day', observed_date: '2024-09-24', verified: true },
+  { date: '2024-12-16', name: 'Day of Reconciliation', observed_date: '2024-12-16', verified: true },
+  { date: '2024-12-25', name: 'Christmas Day', observed_date: '2024-12-25', verified: true },
+  { date: '2024-12-26', name: 'Day of Goodwill', observed_date: '2024-12-26', verified: true },
+  { date: '2025-01-01', name: "New Year's Day", observed_date: '2025-01-01', verified: true },
+  { date: '2025-03-21', name: 'Human Rights Day', observed_date: '2025-03-21', verified: true },
+  { date: '2025-04-18', name: 'Good Friday', observed_date: '2025-04-18', verified: true },
+  { date: '2025-04-21', name: 'Family Day', observed_date: '2025-04-21', verified: true },
+  { date: '2025-04-27', name: 'Freedom Day', observed_date: '2025-04-28', verified: true },
+  { date: '2025-05-01', name: "Workers' Day", observed_date: '2025-05-01', verified: true },
+  { date: '2025-06-16', name: 'Youth Day', observed_date: '2025-06-16', verified: true },
+  { date: '2025-08-09', name: "National Women's Day", observed_date: '2025-08-09', verified: true },
+  { date: '2025-09-24', name: 'Heritage Day', observed_date: '2025-09-24', verified: true },
+  { date: '2025-12-16', name: 'Day of Reconciliation', observed_date: '2025-12-16', verified: true },
+  { date: '2025-12-25', name: 'Christmas Day', observed_date: '2025-12-25', verified: true },
+  { date: '2025-12-26', name: 'Day of Goodwill', observed_date: '2025-12-26', verified: true },
   { date: '2026-01-01', name: "New Year's Day", observed_date: '2026-01-01', verified: true },
   { date: '2026-03-21', name: 'Human Rights Day', observed_date: '2026-03-21', verified: true },
   { date: '2026-04-03', name: 'Good Friday', observed_date: '2026-04-03', verified: true },
@@ -203,6 +263,9 @@ export const PUBLIC_HOLIDAYS: PublicHoliday[] = [
 /** Year-end exam windows per grade (mirrors the year_end and nsc_final rows of public.assessment_windows). */
 export type YearEndWindow = { id: string; kind: 'year_end' | 'nsc_final'; grades: number[]; start_date: string; end_date: string; verified: boolean };
 export const YEAR_END_WINDOWS: YearEndWindow[] = [
+  { id: 'year-end-2023', kind: 'year_end', grades: [10, 11], start_date: '2023-11-06', end_date: '2023-12-01', verified: false },
+  { id: 'year-end-2024', kind: 'year_end', grades: [10, 11], start_date: '2024-11-04', end_date: '2024-11-29', verified: false },
+  { id: 'year-end-2025', kind: 'year_end', grades: [10, 11], start_date: '2025-11-03', end_date: '2025-11-28', verified: false },
   { id: 'nsc-2026', kind: 'nsc_final', grades: [12], start_date: '2026-10-13', end_date: '2026-11-26', verified: true },
   { id: 'year-end-2026', kind: 'year_end', grades: [10, 11], start_date: '2026-11-02', end_date: '2026-11-27', verified: false },
   { id: 'year-end-2027', kind: 'year_end', grades: [10, 11], start_date: '2027-11-01', end_date: '2027-11-26', verified: false },

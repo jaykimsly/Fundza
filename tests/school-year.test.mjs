@@ -110,7 +110,8 @@ test('schoolYear: the year that has started for learners; year-end holidays belo
   assert.equal(schoolYear(day('2026-12-31'))?.year, 2026);
   assert.equal(schoolYear(day('2027-01-12'))?.year, 2026);
   assert.equal(schoolYear(day('2027-01-13'))?.year, 2027);
-  assert.equal(schoolYear(day('2025-12-31')), null);
+  assert.equal(schoolYear(day('2025-12-31'))?.year, 2025);
+  assert.equal(schoolYear(day('2023-01-10')), null, 'before the first seeded year');
 });
 
 // --- holidayOn -----------------------------------------------------------------------------
@@ -160,7 +161,7 @@ test('isSchoolDay', () => {
   assert.equal(isSchoolDay(day('2027-03-22')), false, 'observed Human Rights Day');
   assert.equal(isSchoolDay(day('2027-04-26')), false, 'special school holiday');
   assert.equal(isSchoolDay(day('2026-11-04')), false, 'election day');
-  assert.equal(isSchoolDay(day('2025-12-01')), false, 'before seeded years');
+  assert.equal(isSchoolDay(day('2022-12-01')), false, 'before seeded years');
 });
 
 // --- yearEndExamsDone ----------------------------------------------------------------------
@@ -253,6 +254,73 @@ test('calendarFacts during the holidays: the current break; observed dates count
   assert.equal(f.schoolBreak?.status, 'current');
   assert.equal(f.academicYear?.year, 2026);
   assert.ok(calendarFacts(day('2027-03-22')).publicHolidays.some((h) => h.date === '2027-03-21'));
+});
+
+// --- 2024 and 2025 (learner journey replay from December 2023) ----------------------------
+
+test('first and last school day of 2024 and 2025', () => {
+  assert.equal(isSchoolDay(day('2024-01-16')), false, 'educators only');
+  assert.equal(isSchoolDay(day('2024-01-17')), true, 'first day of 2024');
+  assert.equal(isSchoolDay(day('2024-12-11')), true, 'last day of 2024');
+  assert.equal(isSchoolDay(day('2024-12-12')), false);
+  assert.equal(isSchoolDay(day('2025-01-15')), true, 'first day of 2025');
+  assert.equal(isSchoolDay(day('2025-12-10')), true, 'last day of 2025');
+  assert.equal(isSchoolDay(day('2025-12-11')), false);
+  assert.equal(schoolYear(day('2024-01-17'))?.year, 2024);
+  assert.equal(schoolYear(day('2025-01-14'))?.year, 2024, 'year-end holidays belong to the year just ended');
+});
+
+test('mid-term breaks in 2024 and 2025 name the term that follows', () => {
+  assert.equal(currentBreak(day('2024-09-25'))?.id, '2024-term3-break');
+  assert.match(calendarStatus(10, day('2024-09-25')).label, /^School holidays · Term 4 starts 1 Oct/);
+  assert.equal(isSchoolDay(day('2024-10-01')), true);
+  assert.equal(currentBreak(day('2025-07-01'))?.id, '2025-term2-break');
+  assert.match(calendarStatus(11, day('2025-07-01')).label, /^School holidays · Term 3 starts 22 Jul/);
+  assert.equal(nextBreak(day('2025-07-22'))?.id, '2025-term3-break');
+});
+
+test('observed Sunday holidays in 2024 and 2025', () => {
+  assert.deepEqual(holidayOn(day('2024-06-17')), { kind: 'public', name: 'Youth Day', date: '2024-06-16', observed: true, verified: true });
+  assert.equal(isSchoolDay(day('2024-06-17')), false);
+  assert.equal(calendarStatus(11, day('2025-04-28'))?.label, 'Freedom Day (observed) · public holiday');
+  assert.equal(holidayOn(day('2024-04-29')), null, 'Saturday Freedom Day 2024 does not move');
+});
+
+test('29 May 2024 election day is a public holiday; 2025 special school holidays', () => {
+  assert.equal(holidayOn(day('2024-05-29'))?.name, 'National and provincial elections');
+  assert.equal(isSchoolDay(day('2024-05-29')), false);
+  assert.equal(isSchoolDay(day('2024-05-28')), true);
+  for (const d of ['2025-04-29', '2025-04-30', '2025-05-02']) assert.equal(holidayOn(day(d))?.kind, 'special', d);
+  assert.equal(isSchoolDay(day('2025-05-05')), true);
+});
+
+test('2023/24 year-end break: the replay starts in school holidays, Term 1 starts 17 Jan 2024', () => {
+  assert.equal(schoolYear(day('2023-12-20'))?.year, 2023);
+  assert.equal(currentBreak(day('2023-12-13'))?.id, '2023-year-end-break');
+  assert.equal(holidayOn(day('2023-12-15'))?.name, 'Rugby World Cup public holiday');
+  assert.match(calendarStatus(10, day('2023-12-20')).label, /^School holidays · Term 1 starts 17 Jan/);
+  assert.equal(calendarStatus(10, day('2024-01-16'))?.kind, 'school_holidays');
+  assert.equal(calendarStatus(10, day('2024-01-17')), null);
+});
+
+test('2024/25 year-end break', () => {
+  assert.equal(currentBreak(day('2024-12-12'))?.id, '2024-year-end-break');
+  assert.equal(currentBreak(day('2025-01-14'))?.id, '2024-year-end-break');
+  assert.equal(currentBreak(day('2025-01-15')), null);
+  assert.match(calendarStatus(11, day('2024-12-20')).sentence, /^Year-end school holidays until 14 January · Term 1 starts 15 January/);
+  assert.equal(calendarStatus(11, day('2024-12-27')).kind, 'school_holidays', '27 Dec 2024 was not a public holiday');
+  assert.equal(yearEndExamsDone(10, day('2024-12-02')), true);
+  assert.match(calendarStatus(10, day('2024-12-02')).label, /^Year-end exams done · school closes 11 Dec$/);
+});
+
+test('2025/26 year-end break runs into the 2026 school year', () => {
+  assert.equal(currentBreak(day('2025-12-11'))?.id, '2025-year-end-break');
+  assert.equal(currentBreak(day('2026-01-13'))?.id, '2025-year-end-break');
+  assert.equal(schoolYear(day('2026-01-13'))?.year, 2025);
+  assert.equal(schoolYear(day('2026-01-14'))?.year, 2026);
+  assert.equal(isSchoolDay(day('2026-01-14')), true);
+  assert.equal(calendarStatus(11, day('2025-12-25'))?.label, 'Christmas Day · public holiday');
+  assert.match(calendarStatus(11, day('2026-01-05')).label, /^School holidays · Term 1 starts 14 Jan/);
 });
 
 test('short dates have no leading zero', () => {
