@@ -15,10 +15,11 @@ import {
 } from '../../../lib/school-calendar.ts';
 import { carryOverSubjects, festiveBreak, gradeInSchoolYear, holidayStudyDays, rolloverPrompt } from '../../../lib/school-progress.ts';
 import { isMissingSchema } from '../../../lib/schema-guard.ts';
-import { dayKey, practiceDays, practisedToday, xpFromAttempts, levelFromXp, currentStreak } from '../../../lib/quest.ts';
+import * as questLib from '../../../lib/quest.ts';
+const { dayKey, monthGrid, practiceDays, practisedToday, xpFromAttempts, levelFromXp, currentStreak } = questLib;
 
 // Modules that import '@/…' go through the hooks (harness/hooks.mjs).
-const { questStatsFrom } = await import('@/lib/quest-data');
+const { questStatsFrom, loadAllAttempts } = await import('@/lib/quest-data');
 const { loadReportPrompt } = await import('@/lib/report-prompt');
 const { loadEnrolmentYears } = await import('@/lib/enrolment-history');
 const { loadFestivePlan, readFestivePrefs, writeFestivePrefs } = await import('@/lib/festive-plan');
@@ -27,6 +28,12 @@ const promptRoute = await import('@/app/api/report-prompt/route');
 const analyzeRoute = await import('@/app/api/analyze/route');
 const examDatesRoute = await import('@/app/api/exam-dates/route');
 const { NextRequest } = await import('next/server');
+const { FestiveCard } = await import('@/components/FestivePlan');
+const { createElement } = await import('react');
+const { renderToStaticMarkup } = await import('react-dom/server');
+
+/** The home page's festive card title, rendered from components/FestivePlan.tsx (repeating comes from the plan's switch). */
+const festiveCardTitle = (grade, breakEnd, repeating) => /<h2[^>]*>(.*?)<\/h2>/.exec(renderToStaticMarkup(createElement(FestiveCard, { grade, breakEnd, repeating })))?.[1] ?? null;
 
 // The browser's localStorage (festive switches) for a node process.
 if (!globalThis.localStorage) {
@@ -106,7 +113,7 @@ export class Learner {
   /** A completed 10-question quiz (what the quiz flow writes to quiz_attempts and student_progress). */
   practise(when, score, total = 10) {
     this.at(when);
-    this.db.tables.quiz_attempts.push({ student_id: this.studentId, score, total_questions: total, completed_at: new Date().toISOString() });
+    this.db.tables.quiz_attempts.push({ id: `qa-${this.id}-${this.db.tables.quiz_attempts.length + 1}`, student_id: this.studentId, score, total_questions: total, completed_at: new Date().toISOString() });
     // Topic progress for the festive plan's "weakest topics": the quiz rotates through the subjects.
     const subjects = this.subjectRows();
     if (!subjects.length) return;
@@ -231,10 +238,10 @@ export class Learner {
 
   // ---- Readings --------------------------------------------------------------------------------
 
-  /** The latest 500 quiz attempts, as the home page and Progress read them. */
+  /** The quiz attempts the home page and Progress read (lib/quest-data.ts:loadAllAttempts). */
   async attemptsShown() {
-    const { data } = await this.client.from('quiz_attempts').select('score, total_questions, completed_at').eq('student_id', this.studentId).order('completed_at', { ascending: false }).limit(500);
-    return data;
+    this.activate();
+    return loadAllAttempts(this.studentId);
   }
 
   allAttempts() { return this.db.tables.quiz_attempts.filter((a) => a.student_id === this.studentId); }
@@ -289,15 +296,20 @@ export class Learner {
     return out;
   }
 
-  /** Progress page values (app/progress/page.tsx): the month grid and the "days practised" count. */
-  async progress() {
-    const attempts = await this.attemptsShown();
-    const today = new Date();
-    const { monthGrid } = evaluateMonthGrid();
-    const days = practiceDays(attempts);
+  /** Progress page values, evaluated from app/progress/page.tsx (from `const today` to the accuracy). */
+  async progress({ attempts } = {}) {
+    attempts ??= await this.attemptsShown();
+    const out = evaluate('app/progress/page.tsx', PROGRESS_START, PROGRESS_END, {
+      useMemo: (fn) => fn(), attempts, subjects: [], progress: [], calculateAps: () => 0, ...questLib,
+    }, PROGRESS_RESULTS);
+    const today = out.today;
     const grid = monthGrid(today);
-    const accuracyCalc = evaluate('app/progress/page.tsx', 'const quizzesDone = attempts.filter', 'const accuracy = questionsAnswered', { attempts }, ['quizzesDone', 'questionsAnswered', 'accuracy']);
-    return { daysPractised: days.size, gridHasToday: grid.some((d) => dayKey(d) === dayKey(today)), gridCells: grid.length, monthLabel: today.toLocaleDateString('en-ZA', { month: 'long', year: 'numeric' }), ...accuracyCalc };
+    return {
+      ...out,
+      daysPractised: out.month.days,
+      gridHasToday: grid.some((d) => dayKey(d) === dayKey(today)), gridCells: grid.length,
+      monthLabel: today.toLocaleDateString('en-ZA', { month: 'long', year: 'numeric' }),
+    };
   }
 
   /** Everything a persona would see (or would be shown on next sign-in) at the current clock. */
@@ -320,7 +332,7 @@ export class Learner {
       const prefs = readFestivePrefs(this.studentId);
       const plan = (fg === 10 || fg === 11) ? await loadFestivePlan(this.client, { studentId: this.studentId, grade: fg, holiday: home.festive, ...prefs, today: now }) : null;
       festive = {
-        card: `Get ready for Grade ${fg + 1}`, until: home.festive.end_date,
+        card: festiveCardTitle(fg, home.festive.end_date, prefs.repeating), until: home.festive.end_date,
         page: `Get ready for Grade ${prefs.repeating ? fg : fg + 1}`,
         repeating: plan?.repeating ?? prefs.repeating, passShown: plan?.passShown ?? null,
         assumesPass: plan ? !plan.passShown && !plan.repeating : null,
@@ -360,10 +372,9 @@ export class Learner {
   }
 }
 
-function evaluateMonthGrid() {
-  const { code } = slice('app/progress/page.tsx', 'function monthGrid(today', 'return Array.from({ length: 35 }', { suffix: '\n}' });
-  return { monthGrid: new Function(`${code}\nreturn monthGrid;`)() };
-}
+const PROGRESS_START = 'const today = useMemo(() => new Date(), []);';
+const PROGRESS_END = 'const accuracy = questionsAnswered';
+const PROGRESS_RESULTS = ['today', 'days', 'month', 'thisWeek', 'lastWeek', 'questionsAnswered', 'accuracy'];
 
 export function schoolYearState(now, grade) {
   const term = currentTerm(now);

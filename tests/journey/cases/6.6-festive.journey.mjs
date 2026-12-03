@@ -113,10 +113,11 @@ tc('TC-153', { persona: 'P2', date: '2024-12-17', title: 'repeating: "Your weake
   expect(/Get ready for Grade \$\{prefs\.repeating \? grade : grade \+ 1\}/.test(src), true, 'page title follows the switch');
 });
 
-tc('TC-154', { persona: 'P2', date: '2024-12-17', bug: 'B6', title: 'with "repeating" on, the home card says "Get ready for Grade N" like the page', where: 'components/FestivePlan.tsx:FestiveCard' }, () => {
+tc('TC-154', { persona: 'P2', date: '2024-12-17', bug: 'B6', title: 'with "repeating" on, the home card names Grade N (not N+1), like the page', where: 'components/FestivePlan.tsx:FestiveCard' }, () => {
   const r = row(P2, '2024-12-20');
   given(r.festive?.repeating === true, 'P2 switched to repeating');
-  expect(r.festive.card, r.festive.page, 'card vs page title');
+  const gradeIn = (title) => Number(/Grade (\d+)/.exec(title)?.[1]);
+  expect(gradeIn(r.festive.card), gradeIn(r.festive.page), `card "${r.festive.card}" vs page "${r.festive.page}"`);
 });
 
 tc('TC-155', { persona: 'P3', title: 'subjects already chosen for next year are used for the preview', where: 'lib/festive-plan.ts:loadFestivePlan' }, async () => {

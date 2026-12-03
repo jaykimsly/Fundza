@@ -2,7 +2,7 @@
  * In-memory stand-in for the Supabase client, used by the journey simulator in place of
  * `@/lib/supabase*` (see harness/hooks.mjs). It behaves like the PostgREST queries the code under
  * test sends: select with one level of embedded relations, eq/neq/is/in/like/gte/lte/gt/lt, order,
- * limit, maybeSingle/single, insert/upsert (onConflict, ignoreDuplicates)/update/delete, and the
+ * limit/range (capped at max_rows), maybeSingle/single, insert/upsert (onConflict, ignoreDuplicates)/update/delete, and the
  * two enrolment RPCs.
  *
  * Differences from the real database, on purpose:
@@ -38,6 +38,9 @@ export function createDb(seed = {}) {
   for (const [name, rows] of Object.entries(seed)) tables[name] = rows.map((r) => ({ ...r }));
   return { tables, authUser: null, log: [] };
 }
+
+/** max_rows in supabase/config.toml (lib/quest.ts API_MAX_ROWS). */
+const MAX_ROWS = 1000;
 
 const rowsOf = (db, table) => (db.tables[table] ??= []);
 
@@ -107,6 +110,7 @@ class Query {
   lt(c, v) { this.filters.push((r) => r[c] < v); return this; }
   order(c, { ascending = true, nullsFirst } = {}) { this.orders.push({ c, ascending, nullsFirst: nullsFirst ?? !ascending }); return this; }
   limit(n) { this.limitN = n; return this; }
+  range(from, to) { this.rangeFrom = from; this.limitN = to - from + 1; return this; }
   maybeSingle() { this.singleMode = 'maybe'; return this; }
   single() { this.singleMode = 'single'; return this; }
 
@@ -150,7 +154,8 @@ class Query {
           return o.ascending ? cmp(av, bv) : -cmp(av, bv);
         });
       }
-      if (this.limitN != null) out = out.slice(0, this.limitN);
+      // PostgREST returns at most max_rows (supabase/config.toml) per request, like the real API.
+      out = out.slice(this.rangeFrom ?? 0).slice(0, Math.min(this.limitN ?? MAX_ROWS, MAX_ROWS));
       result = out.map((r) => withEmbeds(db, r, this.selectCols));
     } else if (this.mode === 'insert' || this.mode === 'upsert') {
       const keys = this.mode === 'upsert' ? this.conflict : PRIMARY_KEYS[table];
