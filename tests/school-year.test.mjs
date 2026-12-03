@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import {
   ACADEMIC_YEARS, SCHOOL_HOLIDAYS, PUBLIC_HOLIDAYS, YEAR_END_WINDOWS, TERMS,
-  schoolYear, holidayOn, currentBreak, nextBreak, isSchoolDay, yearEndExamsDone, calendarStatus, calendarFacts,
+  schoolYear, holidayOn, currentBreak, nextBreak, isSchoolDay, yearEndExamsDone, calendarStatus, calendarFacts, formatShortDay, formatRange,
 } from '../lib/school-calendar.ts';
 
 const day = (iso) => new Date(`${iso}T09:00:00`);
@@ -188,7 +188,7 @@ test('3 Dec 2026: Grade 10/11 after year-end exams sees "Year-end exams done", n
   for (const grade of [10, 11]) {
     const s = calendarStatus(grade, day('2026-12-03'));
     assert.equal(s?.kind, 'exams_done');
-    assert.match(s.label, /^Year-end exams done · school closes 0?9 Dec/);
+    assert.match(s.label, /^Year-end exams done · school closes 9 Dec\b/);
     assert.doesNotMatch(s.label, /Week/);
   }
   assert.equal(calendarStatus(11, day('2026-11-20')), null, 'still writing: normal term label');
@@ -253,4 +253,10 @@ test('calendarFacts during the holidays: the current break; observed dates count
   assert.equal(f.schoolBreak?.status, 'current');
   assert.equal(f.academicYear?.year, 2026);
   assert.ok(calendarFacts(day('2027-03-22')).publicHolidays.some((h) => h.date === '2027-03-21'));
+});
+
+test('short dates have no leading zero', () => {
+  assert.equal(formatShortDay('2026-12-09'), '9 Dec');
+  assert.equal(formatShortDay('2026-12-09', { weekday: true }), 'Wed, 9 Dec');
+  assert.equal(formatRange('2026-11-02', '2026-11-27'), '2 Nov – 27 Nov 2026');
 });

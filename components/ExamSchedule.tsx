@@ -3,12 +3,12 @@
 import { useEffect, useState } from 'react';
 import AppIcon from '@/components/AppIcon';
 import { EmptyState, Panel } from '@/components/ui';
-import { formatRange } from '@/lib/school-calendar';
+import { formatRange, formatShortDay } from '@/lib/school-calendar';
 import type { ExamDates } from '@/lib/exam-dates';
 
 const DAY = 86_400_000;
 const startOfToday = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
-const paperDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-ZA', { weekday: 'short', day: 'numeric', month: 'short' });
+const paperDate = (iso: string) => formatShortDay(iso, { weekday: true });
 
 /** Exams tab: the only place that shows upcoming assessment windows and the learner's exam papers. */
 export default function ExamSchedule() {

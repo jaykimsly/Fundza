@@ -10,7 +10,7 @@ import ServiceStatusDot from '@/components/ServiceStatusDot';
 import ThemeMenu from '@/components/ThemeMenu';
 import AlertsMenu from '@/components/AlertsMenu';
 import { applyTheme, isThemeId, readAppliedTheme } from '@/lib/themes';
-import { calendarStatus, currentTerm, formatDay, matricStage, nextTerm } from '@/lib/school-calendar';
+import { calendarStatus, currentTerm, formatDay, formatShortDay, matricStage, nextTerm } from '@/lib/school-calendar';
 
 const PUBLIC_ROUTES = ['/login', '/auth', '/legal', '/landing', '/privacy', '/terms', '/copyright'];
 const REQUIRED_DOCUMENTS = ['terms', 'privacy', 'copyright', 'legal'] as const;
@@ -123,7 +123,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       ? `NSC done · results in ${matric.daysToResults} day${matric.daysToResults === 1 ? '' : 's'}`
       : `NSC results out · re-marks until ${formatDay(matric.remarkClose)}`
     : calendar ? calendar.label
-    : term ? `Term ${term.term} · Week ${Math.min(term.week, term.weeks)} of ${term.weeks}` : upcoming ? `Holidays · Term ${upcoming.term} starts ${new Date(`${upcoming.start}T00:00:00`).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' })}` : 'Keep your streak going';
+    : term ? `Term ${term.term} · Week ${Math.min(term.week, term.weeks)} of ${term.weeks}` : upcoming ? `Holidays · Term ${upcoming.term} starts ${formatShortDay(upcoming.start)}` : 'Keep your streak going';
   const todayLabel = new Date().toLocaleDateString('en-ZA', { weekday: 'long', day: 'numeric', month: 'long' });
 
   if (checkingLegal && !isPublicRoute(pathname)) return <AppLoader message="Checking your account and preparing Fundza..." />;

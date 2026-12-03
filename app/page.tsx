@@ -10,7 +10,7 @@ import { Avatar, ProgressBar, StatTile } from '@/components/ui';
 import type { ExamDates } from '@/lib/exam-dates';
 import { practisedToday, type QuizAttempt } from '@/lib/quest';
 import { questStatsFrom } from '@/lib/quest-data';
-import { calendarStatus, formatDay, matricStage } from '@/lib/school-calendar';
+import { calendarStatus, formatDay, formatShortDay, matricStage } from '@/lib/school-calendar';
 
 type StudentProfile = {
   id: string;
@@ -99,7 +99,7 @@ export default function Dashboard() {
   // Holidays and finished year-end exams are not a normal teaching week.
   const calendar = calendarStatus(grade, today);
   const nextPaper = myPapers[0];
-  const paperDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-ZA', { weekday: 'short', day: 'numeric', month: 'short' });
+  const paperDate = (iso: string) => formatShortDay(iso, { weekday: true });
 
   const optionalPractice = {
     title: 'Optional: keep your skills sharp',

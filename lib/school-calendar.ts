@@ -116,9 +116,18 @@ export function formatDay(iso: string) {
   return toDate(iso).toLocaleDateString('en-ZA', { day: 'numeric', month: 'long' });
 }
 
+/**
+ * "9 Dec", or "Wed, 9 Dec" with the weekday. en-ZA pads the day to "09" when the month is short,
+ * so the day number is added by hand.
+ */
+export function formatShortDay(iso: string, { weekday = false }: { weekday?: boolean } = {}) {
+  const d = toDate(iso);
+  const day = `${d.getDate()} ${d.toLocaleDateString('en-ZA', { month: 'short' })}`;
+  return weekday ? `${d.toLocaleDateString('en-ZA', { weekday: 'short' })}, ${day}` : day;
+}
+
 export function formatRange(start: string, end: string) {
-  const fmt = (iso: string) => toDate(iso).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' });
-  return `${fmt(start)} – ${fmt(end)} ${toDate(end).getFullYear()}`;
+  return `${formatShortDay(start)} – ${formatShortDay(end)} ${toDate(end).getFullYear()}`;
 }
 
 /** School start and end for learners and educators (mirrors public.academic_years). */
@@ -202,7 +211,6 @@ export const YEAR_END_WINDOWS: YearEndWindow[] = [
 
 const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const within = (t: number, start: string, end: string) => t >= toDate(start).getTime() && t <= toDate(end).getTime();
-const formatShort = (iso: string) => toDate(iso).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' });
 
 /**
  * The school year a day belongs to: the latest year that has started for learners. The year-end
@@ -337,7 +345,7 @@ function rawCalendarStatus(grade: number | null | undefined, today: Date): Calen
     const term = next.term ? `Term ${next.term}` : 'School';
     return {
       kind: 'school_holidays',
-      label: `School holidays · ${term} starts ${formatShort(next.start)}`,
+      label: `School holidays · ${term} starts ${formatShortDay(next.start)}`,
       sentence: `${h.name} until ${formatDay(h.end_date)} · ${term} starts ${formatDay(next.start)}`,
       verified: h.verified,
     };
@@ -346,7 +354,7 @@ function rawCalendarStatus(grade: number | null | undefined, today: Date): Calen
   if (year && yearEndExamsDone(grade, today) && startOfDay(today).getTime() <= toDate(year.learners_end).getTime()) {
     return {
       kind: 'exams_done',
-      label: `Year-end exams done · school closes ${formatShort(year.learners_end)}`,
+      label: `Year-end exams done · school closes ${formatShortDay(year.learners_end)}`,
       sentence: `Year-end exams done · school closes ${formatDay(year.learners_end)}`,
       verified: year.verified,
     };

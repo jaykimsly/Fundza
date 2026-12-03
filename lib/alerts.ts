@@ -1,10 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getExamDates, matchesSubject } from '@/lib/exam-dates';
+import { formatShortDay } from '@/lib/school-calendar';
 
 export type AlertDraft = { kind: 'exam_soon' | 'rewrite_exam' | 'rewrite_registration' | 'window_start'; title: string; body: string; link: string; due_at: string | null; dedupe_key: string };
 
 const DAY = 86_400_000;
-const fmtDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-ZA', { weekday: 'short', day: 'numeric', month: 'short' });
+const fmtDate = (iso: string) => formatShortDay(iso, { weekday: true });
 const daysUntil = (iso: string, now: Date) => Math.ceil((new Date(`${iso}T00:00:00`).getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / DAY);
 const when = (d: number) => (d <= 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`);
 
