@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { getExamDates, matchesSubject } from '@/lib/exam-dates';
 import { formatShortDay } from '@/lib/school-calendar';
 
-export type AlertDraft = { kind: 'exam_soon' | 'rewrite_exam' | 'rewrite_registration' | 'window_start'; title: string; body: string; link: string; due_at: string | null; dedupe_key: string };
+export type AlertDraft = { kind: 'exam_soon' | 'rewrite_exam' | 'rewrite_registration' | 'window_start' | 'report_needed'; title: string; body: string; link: string; due_at: string | null; dedupe_key: string };
 
 const DAY = 86_400_000;
 const fmtDate = (iso: string) => formatShortDay(iso, { weekday: true });

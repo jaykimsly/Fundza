@@ -4,6 +4,8 @@ import { after } from 'next/server';
 import { getSupabaseServer } from '@/lib/supabase-server';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { processAnalysisJobWithRetries } from '@/lib/report-analysis-worker';
+import { ACADEMIC_YEARS, TERMS } from '@/lib/school-calendar';
+import { reportAcademicYear } from '@/lib/school-progress';
 
 export const runtime = 'nodejs';
 export const maxDuration = 300;
@@ -21,10 +23,19 @@ export async function POST(request: NextRequest) {
     if (!user) return fail('Please sign in before analysing a report.', 'AUTH_REQUIRED', 401);
     let body: any;
     try { body = await request.json(); } catch { return fail('The report request could not be read.', 'INVALID_REQUEST', 400); }
-    const { storagePath, mimeType, content, term, mode, studentId, fileName } = body || {};
+    const { storagePath, mimeType, content, term, mode, studentId, fileName, academicYear, reportGrade } = body || {};
     if (!studentId) return fail('Your learner profile could not be identified.', 'INVALID_REQUEST', 400);
     const { data: student } = await supabase.from('students').select('id,auth_user_id,grade').eq('id', studentId).maybeSingle();
     if (!student || student.auth_user_id !== user.id) return fail('This report does not belong to the signed-in learner.', 'ACCESS_DENIED', 403);
+
+    // The school year and grade a report belongs to: a Term 4 report uploaded in January is last
+    // year's, under the grade the learner was in then (decision 0039). The uploader may name the year
+    // it asked for; only this year or last year are accepted.
+    const defaultYear = reportAcademicYear(term, new Date(), ACADEMIC_YEARS, TERMS);
+    const reportYear = [defaultYear, defaultYear - 1].includes(Number(academicYear)) ? Number(academicYear) : defaultYear;
+    const { data: enrolment } = await supabase.from('enrolments').select('grade').eq('student_id', studentId).eq('academic_year', reportYear).maybeSingle();
+    const askedGrade = Number(reportGrade);
+    const gradeThen: number | null = enrolment?.grade ?? ([10, 11, 12].includes(askedGrade) ? askedGrade : student.grade ?? null);
 
     let fingerprint = '';
     if (mode === 'text') {
@@ -55,7 +66,7 @@ export async function POST(request: NextRequest) {
 
     let documentId: string | null = null;
     if (mode !== 'text') {
-      const { data: gradeRow } = await admin.from('grades').select('id').eq('grade_number', student.grade).maybeSingle();
+      const { data: gradeRow } = await admin.from('grades').select('id').eq('grade_number', gradeThen).maybeSingle();
       const { data: document, error: documentError } = await admin.from('documents').insert({
         student_id: studentId,
         uploaded_by: user.id,
@@ -66,7 +77,7 @@ export async function POST(request: NextRequest) {
         storage_path: storagePath,
         file_type: 'report',
         document_type: 'report',
-        academic_year: new Date().getFullYear(),
+        academic_year: reportYear,
         assessment_term: term || null,
         assessment_name: fileName || null,
         fingerprint,
@@ -92,7 +103,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ success:true, queued:true, retried:true, job:retried }, { status:202 });
       }
     }
-    const { data: job, error: insertError } = await supabase.from('analysis_jobs').insert({ id, student_id: studentId, user_id: user.id, status:'queued', file_name:fileName || 'uploaded-report', term:term || null, storage_path:storagePath || null, mime_type:mimeType || null, mode:mode || 'file', source_text:mode === 'text' ? String(content || '') : null, attempt_count:0, max_attempts:3, idempotency_key:idempotencyKey, document_id:documentId }).select('id,status,file_name,term,created_at,updated_at').single();
+    const { data: job, error: insertError } = await supabase.from('analysis_jobs').insert({ id, student_id: studentId, user_id: user.id, status:'queued', file_name:fileName || 'uploaded-report', term:term || null, storage_path:storagePath || null, mime_type:mimeType || null, mode:mode || 'file', source_text:mode === 'text' ? String(content || '') : null, attempt_count:0, max_attempts:3, idempotency_key:idempotencyKey, document_id:documentId, academic_year:reportYear, report_grade:gradeThen }).select('id,status,file_name,term,created_at,updated_at').single();
     if (insertError || !job) { console.error('Analysis job creation failed:', insertError); return fail('The report could not be queued for analysis.', 'JOB_CREATE_FAILED', 500); }
     after(async () => { try { await processAnalysisJobWithRetries(job.id); } catch (error) { console.error('Background report analysis failed:', error); } });
     return NextResponse.json({ success:true, queued:true, job }, { status:202 });

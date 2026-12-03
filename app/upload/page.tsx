@@ -1,12 +1,13 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import DocumentUploader from '@/components/DocumentUploader';
+import DocumentUploader, { type AskedReport } from '@/components/DocumentUploader';
 import AnalysisResults from '@/components/AnalysisResults';
 import { PageHeader } from '@/components/ui';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { formatDay, matricStage, type MatricStage } from '@/lib/school-calendar';
+import type { ReportPrompt } from '@/lib/school-progress';
 
 export default function UploadPage() {
   const [studentId, setStudentId] = useState(() => typeof window === 'undefined' ? '' : localStorage.getItem('fundza_student_id') || '');
@@ -15,6 +16,15 @@ export default function UploadPage() {
   const router = useRouter();
 
   const [matric, setMatric] = useState<MatricStage | null>(null);
+  const [asked, setAsked] = useState<(AskedReport & { label: string }) | null>(null);
+
+  // Grades 10-11: default to the report Fundza is asking for (Term 3 now, or last year's Term 4).
+  useEffect(() => {
+    void fetch('/api/report-prompt', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((d) => {
+      const p = d?.prompt as ReportPrompt | null | undefined;
+      if (p) setAsked({ term: `Term ${p.term}`, academicYear: p.academicYear, grade: p.grade, label: `Grade ${p.grade} Term ${p.term} report (${p.academicYear})` });
+    }).catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (!studentId) router.push('/setup');
@@ -39,13 +49,16 @@ export default function UploadPage() {
           ? `Your NSC results come out on ${formatDay(matric.released)}. Add them here once you have your statement of results. You can still add a trial or school report now.`
           : matric
             ? 'Upload or photograph your statement of results, or paste the marks. Fundza reads them, you confirm them, and your APS updates.'
-            : 'Upload a report or marked test, take a photo, or paste the results. Fundza reads the marks, you confirm them, and your plan updates.'}
+            : asked
+              ? `Fundza is asking for your ${asked.label}. Upload it, take a photo, or paste the results.`
+              : 'Upload a report or marked test, take a photo, or paste the results. Fundza reads the marks, you confirm them, and your plan updates.'}
       />
 
       {studentId && (
         <DocumentUploader
           studentId={studentId}
           matric={matric}
+          asked={asked}
           onAnalysisComplete={(analysisData, subjects) => {
             setAnalysis(analysisData);
             if (subjects) setExtractedSubjects(subjects);

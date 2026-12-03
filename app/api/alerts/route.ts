@@ -3,6 +3,7 @@ import { getSupabaseServer } from '@/lib/supabase-server';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { learnerContext } from '@/lib/exam-dates';
 import { buildAlerts } from '@/lib/alerts';
+import { closeUploadedReportAlerts, loadReportPrompt, reportAlertDrafts } from '@/lib/report-prompt';
 
 export const runtime = 'nodejs';
 
@@ -13,7 +14,9 @@ export async function GET() {
     const learner = await learnerContext(supabase);
     if (!learner) return NextResponse.json({ error: 'Sign in to see alerts.' }, { status: 401 });
 
-    const drafts = await buildAlerts(supabase, learner);
+    const report = await loadReportPrompt(supabase, learner);
+    const drafts = [...await buildAlerts(supabase, learner), ...reportAlertDrafts(report)];
+    await closeUploadedReportAlerts(supabase, learner.studentId, report.uploaded);
     if (drafts.length) {
       // Alerts are written by the server only; dedupe_key keeps each one unique per learner.
       const { error } = await getSupabaseAdmin().from('learner_alerts')
