@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { apsFromMarks } from '@/lib/student-data';
 import { schoolYear } from '@/lib/school-calendar';
+import { MIN_SUBJECTS } from '@/lib/school-progress';
 import { isMissingSchema } from '@/lib/schema-guard';
 import type { School, Grade, SubjectCatalog } from '@/types';
 import AppLoader from '@/components/AppLoader';
@@ -100,7 +101,7 @@ export default function SetupPage() {
     const stepOneError = schoolStepError();
     if (stepOneError) { setFormError(stepOneError); setStep(1); return; }
     const selectedCount = studentSubjects.filter(s => s.selected).length;
-    if (selectedCount < 6) { setFormError(`Select at least 6 subjects. Currently selected: ${selectedCount}.`); setStep(2); return; }
+    if (selectedCount < MIN_SUBJECTS) { setFormError(`Select at least ${MIN_SUBJECTS} subjects. Currently selected: ${selectedCount}.`); setStep(2); return; }
     setSaving(true);
     try {
       const gradeNumber = grades.find(g => g.id === selectedGrade)?.grade_number ?? null;
@@ -226,7 +227,7 @@ export default function SetupPage() {
       {step === 2 && (
         <Card className="fd-setup-card">
           <h2>Your subjects</h2>
-          <p>Select at least 6 subjects and add your latest mark for each. Leave a mark at 0 if you don&apos;t have one yet.</p>
+          <p>Select at least {MIN_SUBJECTS} subjects and add your latest mark for each. Leave a mark at 0 if you don&apos;t have one yet.</p>
           <div className="fd-mark-head" aria-hidden="true"><span>Subject</span><span>Now %</span><span>Target %</span></div>
           <div className="fd-subject-pick-list">
             {studentSubjects.map((s, i) => (
@@ -241,7 +242,7 @@ export default function SetupPage() {
           <FormError>{formError}</FormError>
           <div className="fd-form-actions">
             <Button variant="secondary" onClick={() => { setFormError(''); setStep(1); }}>Back</Button>
-            <Button onClick={() => { if (selectedCount < 6) { setFormError(`Select at least 6 subjects. Currently selected: ${selectedCount}.`); return; } setFormError(''); setStep(3); }}>Continue</Button>
+            <Button onClick={() => { if (selectedCount < MIN_SUBJECTS) { setFormError(`Select at least ${MIN_SUBJECTS} subjects. Currently selected: ${selectedCount}.`); return; } setFormError(''); setStep(3); }}>Continue</Button>
           </div>
         </Card>
       )}

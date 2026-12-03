@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { ACADEMIC_YEARS, SCHOOL_HOLIDAYS, PUBLIC_HOLIDAYS, TERMS } from '../lib/school-calendar.ts';
 import {
   rolloverPrompt, carryOverSubjects, reportPrompt, reportAcademicYear, reportShowsPass, snoozeUntil,
-  festiveBreak, holidayStudyDays, spreadSessions, festiveSessions,
+  festiveBreak, holidayStudyDays, spreadSessions, festiveSessions, MIN_SUBJECTS,
 } from '../lib/school-progress.ts';
 
 const day = (iso) => new Date(`${iso}T09:00:00`);
@@ -236,4 +236,16 @@ test('the enrolment and report backfills read the calendar tables instead of fix
 
 test('the closing-day Term 4 reminder is not written ahead of its date as a second alert', async () => {
   assert.doesNotMatch(await readSource('lib/report-prompt.ts'), /t4:reminder/);
+});
+
+test('confirm_enrolment accepts only the current school year and at least MIN_SUBJECTS subjects', async () => {
+  const sql = await readSource(ENROLMENTS_MIGRATION);
+  const body = /create or replace function public\.confirm_enrolment[\s\S]*?\n\$\$;/.exec(sql)?.[0] ?? '';
+  assert.match(body, /p_year is distinct from public\.school_year_of\(/);
+  assert.equal(Number(/array_length\(v_ids, 1\), 0\) < (\d+)/.exec(body)?.[1]), MIN_SUBJECTS);
+  for (const file of ['components/RolloverDialog.tsx', 'app/setup/page.tsx', 'app/profile/edit/page.tsx']) {
+    const src = await readSource(file);
+    assert.match(src, /import \{[^}]*\bMIN_SUBJECTS\b[^}]*\} from '@\/lib\/school-progress'/, file);
+    assert.doesNotMatch(src, /const MIN_SUBJECTS =|< 6\b|least 6\b/, file);
+  }
 });

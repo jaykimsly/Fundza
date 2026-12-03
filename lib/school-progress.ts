@@ -19,6 +19,9 @@ function yearOf(today: Date, years: AcademicYear[]): AcademicYear | null {
   return [...years].sort((a, b) => b.year - a.year).find((y) => toDate(y.learners_start).getTime() <= t) ?? null;
 }
 
+/** Fewest subjects a learner may confirm; confirm_enrolment() enforces the same number on the server. */
+export const MIN_SUBJECTS = 6;
+
 export type Enrolment = { academic_year: number; grade: number; passed: boolean | null; confirmed_at: string | null };
 
 export type RolloverPrompt = {

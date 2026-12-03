@@ -5,9 +5,7 @@ import { Button, FormError } from '@/components/ui';
 import { supabase } from '@/lib/supabase';
 import { ACADEMIC_YEARS } from '@/lib/school-calendar';
 import { isMissingSchema } from '@/lib/schema-guard';
-import { carryOverSubjects, rolloverPrompt, type Enrolment, type RolloverPrompt } from '@/lib/school-progress';
-
-const MIN_SUBJECTS = 6;
+import { MIN_SUBJECTS, carryOverSubjects, rolloverPrompt, type Enrolment, type RolloverPrompt } from '@/lib/school-progress';
 
 export type RolloverSubject = { subject_id: string; name: string; is_compulsory: boolean; selected: boolean; carried: boolean; current: number; target: number };
 

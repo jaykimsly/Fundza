@@ -9,10 +9,10 @@ import { Badge, Button, FormError, PageHeader, Panel, SelectField, TextField } f
 import { supabase } from '@/lib/supabase';
 import type { Grade, School, SubjectCatalog } from '@/types';
 import { schoolYear } from '@/lib/school-calendar';
+import { MIN_SUBJECTS } from '@/lib/school-progress';
 import { isMissingSchema } from '@/lib/schema-guard';
 
 const PROVINCES = ['Eastern Cape', 'Free State', 'Gauteng', 'KwaZulu-Natal', 'Limpopo', 'Mpumalanga', 'North West', 'Northern Cape', 'Western Cape'];
-const MIN_SUBJECTS = 6;
 const UNLISTED = '__unlisted__';
 
 type SubjectRow = {

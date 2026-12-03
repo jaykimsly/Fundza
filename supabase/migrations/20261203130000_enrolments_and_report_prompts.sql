@@ -70,10 +70,25 @@ drop policy if exists "Learners manage their report snoozes" on public.report_pr
 create policy "Learners manage their report snoozes" on public.report_prompt_snoozes for all to authenticated
   using (student_id = public.current_student_id()) with check (student_id = public.current_student_id());
 
+-- The school year a day belongs to: the latest year that has started for learners (the year-end
+-- holidays belong to the year just ended), or the first seeded year for days before it. Same rule as
+-- schoolYear() in lib/school-calendar.ts.
+create or replace function public.school_year_of(p_day date)
+returns integer
+language sql
+stable
+set search_path = public
+as $$
+  select coalesce(
+    (select year from public.academic_years where learners_start <= p_day order by year desc limit 1),
+    (select min(year) from public.academic_years)
+  );
+$$;
+
 /**
- * Confirm the signed-in learner's grade and subjects for a school year in one transaction: writes the
- * enrolment and its subjects, and for the current year also students.grade_id/grade and
- * student_subjects (carrying over the marks the client passes). p_subjects is
+ * Confirm the signed-in learner's grade and subjects for the current school year in one transaction:
+ * writes the enrolment and its subjects, and also students.grade_id/grade and student_subjects
+ * (carrying over the marks the client passes). At least 6 subjects. p_subjects is
  * [{ subject_id, current_percentage, target_percentage }]; every subject must be in the grade's catalogue.
  */
 create or replace function public.confirm_enrolment(p_year integer, p_grade integer, p_passed boolean, p_source text, p_subjects jsonb)
@@ -90,12 +105,16 @@ begin
   if v_student is null then raise exception 'No learner profile for this user' using errcode = '42501'; end if;
   if p_grade not between 10 and 12 then raise exception 'Grade must be 10, 11 or 12' using errcode = '22023'; end if;
   if p_source not in ('setup', 'profile', 'rollover') then raise exception 'Unknown source' using errcode = '22023'; end if;
-  if not exists (select 1 from public.academic_years where year = p_year) then raise exception 'Unknown school year' using errcode = '22023'; end if;
+  -- Only the current school year: setup, the profile and the rollover all confirm today's year.
+  if p_year is distinct from public.school_year_of((now() at time zone 'Africa/Johannesburg')::date) then
+    raise exception 'Only the current school year can be confirmed' using errcode = '22023';
+  end if;
   select id into v_grade_id from public.grades where grade_number = p_grade;
   if v_grade_id is null then raise exception 'Grade not found' using errcode = '22023'; end if;
 
   select coalesce(array_agg(distinct (s->>'subject_id')::uuid), '{}') into v_ids from jsonb_array_elements(coalesce(p_subjects, '[]'::jsonb)) s;
-  if coalesce(array_length(v_ids, 1), 0) = 0 then raise exception 'Choose at least one subject' using errcode = '22023'; end if;
+  -- Same minimum as MIN_SUBJECTS in lib/school-progress.ts (setup, profile and rollover pickers).
+  if coalesce(array_length(v_ids, 1), 0) < 6 then raise exception 'Choose at least 6 subjects' using errcode = '22023'; end if;
   if exists (select 1 from unnest(v_ids) u(sid) where not exists (select 1 from public.subjects_catalog c where c.id = u.sid and c.grade_id = v_grade_id)) then
     raise exception 'A subject is not offered in Grade %', p_grade using errcode = '22023';
   end if;
@@ -128,21 +147,6 @@ $$;
 
 revoke all on function public.confirm_enrolment(integer, integer, boolean, text, jsonb) from public, anon;
 grant execute on function public.confirm_enrolment(integer, integer, boolean, text, jsonb) to authenticated;
-
--- The school year a day belongs to: the latest year that has started for learners (the year-end
--- holidays belong to the year just ended), or the first seeded year for days before it. Same rule as
--- schoolYear() in lib/school-calendar.ts.
-create or replace function public.school_year_of(p_day date)
-returns integer
-language sql
-stable
-set search_path = public
-as $$
-  select coalesce(
-    (select year from public.academic_years where learners_start <= p_day order by year desc limit 1),
-    (select min(year) from public.academic_years)
-  );
-$$;
 
 /**
  * First step of the rollover: "Did you pass to Grade N+1?". Saves this school year's enrolment
