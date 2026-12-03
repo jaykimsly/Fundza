@@ -12,6 +12,7 @@ import "../styles/practice.css";
 import "../styles/responsive.css";
 import "../styles/themes.css";
 import "../styles/theme.css";
+import "../styles/school-year.css";
 import AppShell from "@/components/AppShell";
 import { THEMES, THEME_STORAGE_KEY } from "@/lib/themes";
 

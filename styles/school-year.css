@@ -1,0 +1,55 @@
+/* School year prompts: report banner, rollover dialog and the festive "Get ready" plan (decision 0039). */
+.fd-year-banner {
+  display: grid; grid-template-columns: auto 1fr; gap: .75rem 1rem; align-items: start;
+  padding: 1rem 1.1rem; margin-bottom: 1rem; border-radius: var(--fd-radius-lg, 18px);
+  background: color-mix(in srgb, var(--fd-warning) 12%, var(--fd-surface));
+  border: 1px solid color-mix(in srgb, var(--fd-warning) 40%, transparent);
+}
+.fd-year-banner-festive {
+  background: color-mix(in srgb, var(--fd-brand) 10%, var(--fd-surface));
+  border-color: color-mix(in srgb, var(--fd-brand) 35%, transparent);
+}
+.fd-year-banner-icon {
+  width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%;
+  background: var(--fd-surface); color: var(--fd-text);
+}
+.fd-year-banner-text h2 { margin: 0 0 .25rem; font-size: 1.05rem; letter-spacing: -.01em; }
+.fd-year-banner-text p { margin: 0; font-size: .875rem; color: var(--fd-text-muted); line-height: 1.5; }
+.fd-year-banner-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .5rem; }
+.fd-year-banner-error { margin: .4rem 0 0; color: var(--fd-danger); font-size: .85rem; }
+@media (min-width: 720px) {
+  .fd-year-banner { grid-template-columns: auto 1fr auto; align-items: center; }
+  .fd-year-banner-actions { grid-column: auto; justify-content: flex-end; }
+}
+
+.fd-year-dialog { width: min(100%, 520px); }
+.fd-year-dialog h2 { margin: .25rem 0 .5rem; font-size: 1.3rem; letter-spacing: -.02em; }
+.fd-year-dialog-lead { margin: 0 0 1rem; color: var(--fd-text-muted); font-size: .9rem; line-height: 1.5; }
+.fd-year-dialog-choices { display: grid; gap: .6rem; }
+.fd-year-dialog-actions { display: flex; justify-content: space-between; gap: .5rem; margin-top: 1rem; }
+.fd-year-dialog-count { margin: .6rem 0 0; font-size: .85rem; color: var(--fd-text-muted); }
+.fd-year-subjects { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; max-height: 48dvh; overflow: auto; }
+.fd-year-subject {
+  display: flex; align-items: center; gap: .6rem; min-height: 44px; padding: .5rem .75rem;
+  border: 1px solid var(--fd-border); border-radius: var(--fd-radius-sm, 10px); cursor: pointer; font-size: .9rem;
+}
+.fd-year-subject.is-selected { border-color: var(--fd-brand); background: var(--fd-brand-soft); }
+.fd-year-subject input { width: 18px; height: 18px; flex: none; }
+.fd-year-subject small { color: var(--fd-text-muted); }
+
+.fd-festive { display: grid; gap: 1rem; }
+.fd-festive-assume { flex-wrap: wrap; justify-content: space-between; }
+.fd-festive-section { padding: 1rem 1.1rem; }
+.fd-festive-section h2 { margin: 0 0 .35rem; font-size: 1.05rem; }
+.fd-festive-note { margin: 0 0 .75rem; color: var(--fd-text-muted); font-size: .85rem; }
+.fd-festive-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .65rem; }
+.fd-festive-list li { display: grid; gap: .15rem; font-size: .9rem; overflow-wrap: anywhere; }
+.fd-festive-list li > span { color: var(--fd-text-muted); }
+.fd-festive-list li.is-empty > span { font-style: italic; }
+.fd-festive-mark { justify-self: start; padding: 0 .45rem; border-radius: 999px; background: color-mix(in srgb, var(--fd-danger) 12%, var(--fd-surface)); color: var(--fd-danger); font-size: .75rem; font-weight: 600; }
+.fd-festive-toggle { display: flex; align-items: center; gap: .5rem; min-height: 44px; font-size: .875rem; }
+.fd-festive-toggle input { width: 18px; height: 18px; flex: none; }
+.fd-festive-sessions { list-style: none; margin: .5rem 0 0; padding: 0; display: grid; gap: .45rem; }
+.fd-festive-sessions li { display: grid; grid-template-columns: 6.5rem 1fr; gap: .5rem; font-size: .875rem; padding: .45rem 0; border-top: 1px solid var(--fd-border); overflow-wrap: anywhere; }
+.fd-festive-day { color: var(--fd-text-muted); font-variant-numeric: tabular-nums; }
+.fd-festive-sessions small { color: var(--fd-warning); }
