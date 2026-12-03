@@ -296,7 +296,9 @@ test('the school-year question is asked from Term 4 until the next year starts',
 });
 
 test('a sign-up before the first seeded year belongs to that year', () => {
-  assert.equal(signUpSchoolYear(day('2025-12-15'))?.year, 2026);
+  // 2023 is the first seeded year (learners start 11 Jan 2023).
+  assert.equal(signUpSchoolYear(day('2022-12-15'))?.year, 2023);
+  assert.equal(signUpSchoolYear(day('2025-12-15'))?.year, 2025);
   assert.equal(signUpSchoolYear(day('2026-12-15'))?.year, 2026);
 });
 
