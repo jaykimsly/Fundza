@@ -15,9 +15,10 @@ export async function GET() {
     if (!learner) return NextResponse.json({ error: 'Sign in to see alerts.' }, { status: 401 });
 
     const report = await loadReportPrompt(supabase, learner);
-    const drafts = [...await buildAlerts(supabase, learner), ...reportAlertDrafts(report)];
     await closeUploadedReportAlerts(supabase, learner.studentId, report.uploaded);
-    if (drafts.length) {
+    // Report alerts go in their own batch so a failure there never drops exam alerts.
+    for (const drafts of [await buildAlerts(supabase, learner), reportAlertDrafts(report)]) {
+      if (!drafts.length) continue;
       // Alerts are written by the server only; dedupe_key keeps each one unique per learner.
       const { error } = await getSupabaseAdmin().from('learner_alerts')
         .upsert(drafts.map((d) => ({ ...d, student_id: learner.studentId })), { onConflict: 'student_id,dedupe_key', ignoreDuplicates: true });

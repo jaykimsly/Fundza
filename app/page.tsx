@@ -10,7 +10,11 @@ import { Avatar, ProgressBar, StatTile } from '@/components/ui';
 import type { ExamDates } from '@/lib/exam-dates';
 import { practisedToday, type QuizAttempt } from '@/lib/quest';
 import { questStatsFrom } from '@/lib/quest-data';
-import { calendarStatus, formatDay, formatShortDay, matricStage } from '@/lib/school-calendar';
+import { FestiveCard } from '@/components/FestivePlan';
+import ReportBanner from '@/components/ReportBanner';
+import RolloverDialog from '@/components/RolloverDialog';
+import { SCHOOL_HOLIDAYS, calendarStatus, formatDay, formatShortDay, matricStage, yearEndExamsDone } from '@/lib/school-calendar';
+import { festiveBreak } from '@/lib/school-progress';
 
 type StudentProfile = {
   id: string;
@@ -98,6 +102,8 @@ export default function Dashboard() {
   const termLabel = term?.phase === 'final_exams' && !papersLeft ? 'NSC exams finished' : term?.label;
   // Holidays and finished year-end exams are not a normal teaching week.
   const calendar = calendarStatus(grade, today);
+  // Grades 10-11 after year-end exams or in the year-end break: the "Get ready for Grade N+1" plan.
+  const festive = festiveBreak({ grade, examsDone: yearEndExamsDone(grade, today), today, holidays: SCHOOL_HOLIDAYS });
   const nextPaper = myPapers[0];
   const paperDate = (iso: string) => formatShortDay(iso, { weekday: true });
 
@@ -201,8 +207,12 @@ export default function Dashboard() {
         </div>
       </header>
 
+      {profile && <RolloverDialog student={{ id: profile.id, grade: grade ?? null, created_at: profile.created_at }} onDone={() => window.location.reload()} />}
+
       <div className="fd-home-grid">
         <div className="fd-home-main">
+          {(grade === 10 || grade === 11) && <ReportBanner />}
+          {festive && grade && <FestiveCard grade={grade} breakEnd={festive.end_date} />}
           <section className="fd-mission" aria-labelledby="mission-title">
             <div className="fd-mission-top">
               <span className="fd-mission-tag"><AppIcon name="target" size={14} /> Today&apos;s mission</span>

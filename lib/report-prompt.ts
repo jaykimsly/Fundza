@@ -13,11 +13,13 @@ export type ReportPromptState = {
 
 /** The learner's report prompt today, read with their own (RLS-limited) client. */
 export async function loadReportPrompt(supabase: SupabaseClient, learner: { studentId: string; grade: number | null }, now = new Date()): Promise<ReportPromptState> {
-  const [{ data: enrolments }, { data: jobs }, { data: snoozes }] = await Promise.all([
+  const [{ data: enrolments, error: enrolError }, { data: jobs }, { data: snoozes }] = await Promise.all([
     supabase.from('enrolments').select('academic_year, grade, passed, confirmed_at').eq('student_id', learner.studentId),
     supabase.from('analysis_jobs').select('term, academic_year, created_at, status').eq('student_id', learner.studentId).neq('status', 'failed').order('created_at', { ascending: false }).limit(100),
     supabase.from('report_prompt_snoozes').select('academic_year, term, snoozed_until').eq('student_id', learner.studentId),
   ]);
+  // Without enrolments the grade of last year is unknown, so ask nothing rather than guess.
+  if (enrolError) return { prompt: null, uploaded: [], expiredSnooze: null };
   const uploads = (jobs || []).map((j) => ({ term: j.term as string | null, academic_year: j.academic_year as number | null, created_at: j.created_at as string | null }));
   const input = { currentGrade: learner.grade, enrolments: (enrolments || []) as Enrolment[], snoozes: (snoozes || []) as ReportSnooze[], today: now, years: ACADEMIC_YEARS, terms: TERMS };
   const prompt = reportPrompt({ ...input, uploads });
