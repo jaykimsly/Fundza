@@ -11,6 +11,7 @@ import { examPapersLeft, ownPapersDone, type ExamDates } from '@/lib/exam-dates'
 import { practisedToday, type QuizAttempt } from '@/lib/quest';
 import { loadAllAttempts, questStatsFrom } from '@/lib/quest-data';
 import { loadEnrolmentYears, type EnrolmentYear } from '@/lib/enrolment-history';
+import { useToday } from '@/lib/use-today';
 import { FestiveCard } from '@/components/FestivePlan';
 import { readFestivePrefs } from '@/lib/festive-plan';
 import ReportBanner from '@/components/ReportBanner';
@@ -95,7 +96,7 @@ export default function Dashboard() {
     void load();
   }, [router]);
 
-  const today = useMemo(() => new Date(), []);
+  const today = useToday();
   const { days, xp, level, streak, questionsToday } = useMemo(() => questStatsFrom(attempts, today), [attempts, today]);
 
   const marked = subjects.filter((s) => Number(s.current_percentage || 0) > 0);

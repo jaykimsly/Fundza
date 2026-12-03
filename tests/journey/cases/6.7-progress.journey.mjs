@@ -93,7 +93,7 @@ tc('TC-182', { persona: 'P1', title: 'accuracy = round(sum(score) / sum(total_qu
   expect(p.accuracy, 70, 'P1 (7/10 every quiz)');
 });
 
-tc('TC-183', { persona: 'E8', date: '2026-08-09 23:55 → 00:05', bug: 'B9', title: 'a home page left open past midnight resets "practised today" and "Today"', where: 'app/page.tsx useMemo(() => new Date(), [])' }, async () => {
+tc('TC-183', { persona: 'E8', date: '2026-08-09 23:55 → 00:05', bug: 'B9', title: 'a home page left open past midnight resets "practised today" and "Today"', where: 'app/page.tsx today (lib/use-today.ts)' }, async () => {
   const l = new Learner('TC183');
   await l.signUp('2026-08-01T10:00', { grade: 11, subjects: SUBJECTS7 });
   l.practise('2026-08-09T23:50', 8);

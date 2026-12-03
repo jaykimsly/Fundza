@@ -15,6 +15,7 @@ import {
 } from '../../../lib/school-calendar.ts';
 import { carryOverSubjects, festiveBreak, gradeInSchoolYear, holidayStudyDays, rolloverPrompt } from '../../../lib/school-progress.ts';
 import { isMissingSchema } from '../../../lib/schema-guard.ts';
+import { msUntilNextSaDay } from '../../../lib/sa-date.ts';
 import * as questLib from '../../../lib/quest.ts';
 const { dayKey, monthGrid, practiceDays, practisedToday, xpFromAttempts, levelFromXp, currentStreak } = questLib;
 
@@ -277,14 +278,12 @@ export class Learner {
     const subjects = this.subjectRows().map((r) => ({ id: r.id, current_percentage: r.current_percentage, target_percentage: r.target_percentage, priority: r.priority, subjects_catalog: r.subjects_catalog }));
     attempts ??= await this.attemptsShown();
     examDates ??= await this.examDates();
-    let memoToday = mount?.today;
-    const memo = (fn, deps) => {
-      if (deps && deps.length === 0) { memoToday ??= fn(); return memoToday; }
-      return fn();
-    };
+    // lib/use-today.ts: the day from an earlier render, until its timer fires at the next SA midnight.
+    const useToday = () => (mount?.today && Date.now() < mount.today.getTime() + msUntilNextSaDay(mount.today) ? mount.today : new Date());
+    const memo = (fn) => fn();
     const enrolments = await loadEnrolmentYears(this.client, this.studentId);
-    const out = evaluate('app/page.tsx', 'const today = useMemo(() => new Date(), []);', 'const questsDone = quests.filter', {
-      useMemo: memo, attempts, subjects, profile, examDates, enrolments, examPapersLeft, ownPapersDone, gradeInSchoolYear, schoolYear, questStatsFrom, practisedToday, matricStage, calendarStatus, festiveBreak,
+    const out = evaluate('app/page.tsx', 'const today = useToday();', 'const questsDone = quests.filter', {
+      useToday, useMemo: memo, attempts, subjects, profile, examDates, enrolments, examPapersLeft, ownPapersDone, gradeInSchoolYear, schoolYear, questStatsFrom, practisedToday, matricStage, calendarStatus, festiveBreak,
       yearEndExamsDone, SCHOOL_HOLIDAYS, formatShortDay, formatDay, DAILY_QUESTION_GOAL,
     }, ['today', 'days', 'xp', 'level', 'streak', 'questionsToday', 'grade', 'term', 'matric', 'examMode', 'termLabel', 'calendar', 'festive', 'quests', 'questsDone', 'focusName', 'bosses', 'papersLeft', 'myPapers', 'festiveGrade']);
     // The header sentence (app/page.tsx <header> JSX, transcribed).
@@ -298,7 +297,7 @@ export class Learner {
     out.missionText = out.matric
       ? (out.matric.stage === 'results_pending' ? `${out.matric.daysToResults} day${out.matric.daysToResults === 1 ? '' : 's'} to go${out.matric.verified ? '' : ' (date not yet confirmed by the DBE)'}. While you wait, check your APS and know your options.` : `Add them to see your final APS, and decide on re-marks before ${formatDay(out.matric.remarkClose)}.`)
       : 'Finish all three quests to earn your XP and keep your streak alive.';
-    out.mount = { today: memoToday };
+    out.mount = { today: out.today };
     return out;
   }
 
@@ -306,7 +305,7 @@ export class Learner {
   async progress({ attempts } = {}) {
     attempts ??= await this.attemptsShown();
     const out = evaluate('app/progress/page.tsx', PROGRESS_START, PROGRESS_END, {
-      useMemo: (fn) => fn(), attempts, subjects: [], progress: [], calculateAps: () => 0, ...questLib,
+      useToday: () => new Date(), useMemo: (fn) => fn(), attempts, subjects: [], progress: [], calculateAps: () => 0, ...questLib,
     }, PROGRESS_RESULTS);
     const today = out.today;
     const grid = monthGrid(today);
@@ -378,7 +377,7 @@ export class Learner {
   }
 }
 
-const PROGRESS_START = 'const today = useMemo(() => new Date(), []);';
+const PROGRESS_START = 'const today = useToday();';
 const PROGRESS_END = 'const accuracy = questionsAnswered';
 const PROGRESS_RESULTS = ['today', 'days', 'month', 'thisWeek', 'lastWeek', 'questionsAnswered', 'accuracy'];
 

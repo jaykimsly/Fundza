@@ -36,3 +36,22 @@ test('server and lib date code reads "today" through lib/sa-date.ts, not toISOSt
     assert.doesNotMatch(source, /new Date\((now|today|d)\.getFullYear\(\)/, file);
   }
 });
+
+test('the next South African midnight is counted from the SA day, in any process zone', async () => {
+  const { msUntilNextSaDay } = await import('../lib/sa-date.ts');
+  const before = process.env.TZ;
+  for (const zone of ['UTC', 'Africa/Johannesburg']) {
+    process.env.TZ = zone;
+    assert.equal(msUntilNextSaDay(new Date('2026-08-09T21:55:00Z')), 5 * 60_000, `${zone}: 23:55 SAST`);
+    assert.equal(msUntilNextSaDay(new Date('2026-08-09T22:00:00Z')), 86_400_000, `${zone}: 00:00 SAST`);
+  }
+  process.env.TZ = before;
+});
+
+test('the home page and Progress take today from useToday, which rolls over at midnight (B9)', () => {
+  for (const file of ['app/page.tsx', 'app/progress/page.tsx']) {
+    const source = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
+    assert.match(source, /const today = useToday\(\);/, file);
+    assert.doesNotMatch(source, /useMemo\(\(\) => new Date\(\), \[\]\)/, file);
+  }
+});

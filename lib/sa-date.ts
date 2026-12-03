@@ -24,3 +24,10 @@ export function saDay(at: Date | string | number = new Date()): string {
 export function saMidnight(at: Date | string | number = new Date()): Date {
   return new Date(`${saDay(at)}T00:00:00`);
 }
+
+const DAY = 86_400_000;
+
+/** Milliseconds from `now` to the next South African midnight (South Africa keeps UTC+2 all year). */
+export function msUntilNextSaDay(now: Date = new Date()): number {
+  return new Date(`${saDay(now)}T00:00:00+02:00`).getTime() + DAY - now.getTime();
+}
