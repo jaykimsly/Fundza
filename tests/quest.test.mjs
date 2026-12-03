@@ -119,3 +119,30 @@ test('Progress shows the week and month figures, not the all-time day count', ()
   assert.doesNotMatch(src, /days\.size/);
   assert.doesNotMatch(src, /function monthGrid/);
 });
+
+// --- Pages left open past midnight (B9) ------------------------------------------------------
+
+test('msUntilNextDay points just past the next local midnight', async () => {
+  const { msUntilNextDay } = await import('../lib/quest.ts');
+  const at = (iso) => new Date(`${iso}`);
+  const wait = msUntilNextDay(at('2026-08-09T23:55:00'));
+  assert.equal(wait, 5 * 60 * 1000 + 1000);
+  assert.equal(dayKey(new Date(at('2026-08-09T23:55:00').getTime() + wait)), '2026-08-10');
+  assert.equal(msUntilNextDay(at('2026-12-31T00:00:00')), 24 * 3600 * 1000 + 1000);
+});
+
+test('home, Progress and the app bar take today from useToday, not a date frozen at mount', () => {
+  const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+  for (const f of ['app/page.tsx', 'app/progress/page.tsx', 'components/AppShell.tsx']) {
+    const src = read(f);
+    assert.match(src, /const today = useToday\(\);/, f);
+    assert.doesNotMatch(src, /useMemo\(\(\) => new Date\(\), \[\]\)/, f);
+  }
+  const shell = read('components/AppShell.tsx');
+  assert.match(shell, /currentTerm\(today\)/);
+  assert.match(shell, /calendarStatus\(learner\?\.grade, today\)/);
+  assert.doesNotMatch(shell, /new Date\(\)\.toLocaleDateString/);
+  const home = read('app/page.tsx');
+  assert.match(home, /\}, \[day\]\);/, 'server data is read again when the day changes');
+  assert.match(home, /<ReportBanner key=/);
+});

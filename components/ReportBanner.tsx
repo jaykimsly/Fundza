@@ -29,7 +29,7 @@ export function ReportBannerView({ prompt, busy = false, error = '', onSnooze }:
   );
 }
 
-/** `initialPrompt` comes from /api/report-prompt, which the home page reads once. */
+/** `initialPrompt` comes from /api/report-prompt, which the home page reads each day; key it by report period. */
 export default function ReportBanner({ initialPrompt }: { initialPrompt: ReportPrompt | null }) {
   const [prompt, setPrompt] = useState<ReportPrompt | null>(initialPrompt);
   const [busy, setBusy] = useState(false);

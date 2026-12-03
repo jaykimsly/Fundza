@@ -42,6 +42,12 @@ export function practisedToday(days: Set<string>, today = new Date()) {
   return days.has(dayKey(today));
 }
 
+/** Milliseconds from `now` until the next local midnight (plus a second, so the new day has begun). */
+export function msUntilNextDay(now = new Date()) {
+  const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  return next.getTime() - now.getTime() + 1000;
+}
+
 /** Monday of the week a day falls in (weeks run Monday to Sunday, like the Progress calendar). */
 export function weekStart(today = new Date()) {
   const d = new Date(today.getFullYear(), today.getMonth(), today.getDate());

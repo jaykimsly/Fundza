@@ -8,9 +8,10 @@ import AppIcon from '@/components/AppIcon';
 import AppLoader from '@/components/AppLoader';
 import { Avatar, ProgressBar, StatTile } from '@/components/ui';
 import type { ExamDates } from '@/lib/exam-dates';
-import { practisedToday, type QuizAttempt } from '@/lib/quest';
+import { dayKey, practisedToday, type QuizAttempt } from '@/lib/quest';
 import { loadAllAttempts, questStatsFrom } from '@/lib/quest-data';
 import { loadEnrolmentYears, type EnrolmentYear } from '@/lib/enrolment-history';
+import { useToday } from '@/lib/use-today';
 import { FestiveCard } from '@/components/FestivePlan';
 import { readFestivePrefs } from '@/lib/festive-plan';
 import ReportBanner from '@/components/ReportBanner';
@@ -79,12 +80,6 @@ export default function Dashboard() {
       ]);
       setEnrolments(enrolmentYears);
       setSubjects((subjectRows as unknown as StudentSubject[]) || []);
-      // Exam windows and papers for this learner's grade, province and district.
-      void fetch('/api/exam-dates', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((d) => d && setExamDates(d)).catch(() => {});
-      void fetch('/api/report-prompt', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((d) => {
-        setSchoolYearReady(d?.enabled === true);
-        setReportAsk(d?.prompt ?? null);
-      }).catch(() => {});
       setAttempts(attemptRows);
       if (media?.avatar_path) {
         const { data } = await supabase.storage.from('student-identity').createSignedUrl(media.avatar_path, 3600);
@@ -95,7 +90,20 @@ export default function Dashboard() {
     void load();
   }, [router]);
 
-  const today = useMemo(() => new Date(), []);
+  // Moves on at midnight, so a page left open overnight shows the new day's missions and streak.
+  const today = useToday();
+  const day = dayKey(today);
+
+  // Term week, exam papers and the report prompt are the server's view of the day: read them again
+  // when the day changes (closing day switches the report asked for; 13 Jan starts Term 1).
+  useEffect(() => {
+    // Exam windows and papers for this learner's grade, province and district.
+    void fetch('/api/exam-dates', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((d) => d && setExamDates(d)).catch(() => {});
+    void fetch('/api/report-prompt', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((d) => {
+      setSchoolYearReady(d?.enabled === true);
+      setReportAsk(d?.prompt ?? null);
+    }).catch(() => {});
+  }, [day]);
   const { days, xp, level, streak, questionsToday } = useMemo(() => questStatsFrom(attempts, today), [attempts, today]);
 
   const marked = subjects.filter((s) => Number(s.current_percentage || 0) > 0);
@@ -228,7 +236,7 @@ export default function Dashboard() {
 
       <div className="fd-home-grid">
         <div className="fd-home-main">
-          {schoolYearReady && reportAsk && <ReportBanner initialPrompt={reportAsk} />}
+          {schoolYearReady && reportAsk && <ReportBanner key={`${reportAsk.academicYear}-t${reportAsk.term}`} initialPrompt={reportAsk} />}
           {schoolYearReady && festive && festiveGrade && <FestiveCard grade={festiveGrade} breakEnd={festive.end_date} repeating={festiveRepeating} />}
           <section className="fd-mission" aria-labelledby="mission-title">
             <div className="fd-mission-top">

@@ -9,6 +9,7 @@ import { calculateAps, getCurrentStudent, getLevel, StudentSubjectWithCatalog } 
 import { dayKey, monthGrid, monthPractice, practiceDays, practiceDaysLastWeek, practiceDaysThisWeek, type QuizAttempt } from '@/lib/quest';
 import { supabase } from '@/lib/supabase';
 import { loadAllAttempts } from '@/lib/quest-data';
+import { useToday } from '@/lib/use-today';
 
 interface ProgressRow { topic_id: string | null; attempts: number | null; correct_answers: number | null; percentage: number | null; mastery_level: string | null; last_attempted: string | null; best_percentage: number | null; average_percentage: number | null; }
 
@@ -59,7 +60,7 @@ export default function ProgressPage() {
     return () => { active = false; };
   }, [router]);
 
-  const today = useMemo(() => new Date(), []);
+  const today = useToday();
   const marked = subjects.filter(s => Number(s.current_percentage || 0) > 0);
   const apsSubjects = subjects.filter(s => s.subjects_catalog?.code !== 'LIFE_ORI');
   const apsReady = apsSubjects.length > 0 && apsSubjects.every(s => Number(s.current_percentage || 0) > 0);
