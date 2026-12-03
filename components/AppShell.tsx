@@ -10,6 +10,7 @@ import ServiceStatusDot from '@/components/ServiceStatusDot';
 import ThemeMenu from '@/components/ThemeMenu';
 import AlertsMenu from '@/components/AlertsMenu';
 import { applyTheme, isThemeId, readAppliedTheme } from '@/lib/themes';
+import { loadEnrolmentYears, type EnrolmentYear } from '@/lib/enrolment-history';
 import { calendarStatus, currentTerm, formatDay, formatShortDay, matricStage, nextTerm } from '@/lib/school-calendar';
 
 const PUBLIC_ROUTES = ['/login', '/auth', '/legal', '/landing', '/privacy', '/terms', '/copyright'];
@@ -39,7 +40,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [checkingLegal, setCheckingLegal] = useState(true);
   const [showNav, setShowNav] = useState(false);
-  const [learner, setLearner] = useState<{ grade: number | null; joinedAt: string | null } | null>(null);
+  const [learner, setLearner] = useState<{ grade: number | null; joinedAt: string | null; enrolments: EnrolmentYear[] | null } | null>(null);
   const isLegalRoute = useMemo(() => pathname === '/legal' || pathname.startsWith('/legal/'), [pathname]);
 
   useEffect(() => {
@@ -60,12 +61,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       }
 
       // Apply the theme saved on the profile (e.g. first visit on a new device); grade drives the term label.
-      void supabase.from('students').select('theme, grade, created_at, grades(grade_number)').eq('auth_user_id', user.id).maybeSingle().then(({ data }) => {
+      void supabase.from('students').select('id, theme, grade, created_at, grades(grade_number)').eq('auth_user_id', user.id).maybeSingle().then(async ({ data }) => {
         if (data && isThemeId(data.theme) && data.theme !== readAppliedTheme()) applyTheme(data.theme);
         if (!cancelled && data) {
           const grades = data.grades as { grade_number?: number } | { grade_number?: number }[] | null;
           const gradeNumber = Array.isArray(grades) ? grades[0]?.grade_number : grades?.grade_number;
-          setLearner({ grade: gradeNumber ?? data.grade ?? null, joinedAt: data.created_at ?? null });
+          // Enrolments tell a matric who wrote this year's NSC from one who just moved up to Grade 12.
+          const enrolments = await loadEnrolmentYears(supabase, data.id);
+          if (!cancelled) setLearner({ grade: gradeNumber ?? data.grade ?? null, joinedAt: data.created_at ?? null, enrolments });
         }
       });
 
@@ -115,7 +118,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   const term = currentTerm();
   const upcoming = term ? null : nextTerm();
-  const matric = matricStage(learner?.grade, { joinedAt: learner?.joinedAt });
+  const matric = matricStage(learner?.grade, { joinedAt: learner?.joinedAt, enrolments: learner?.enrolments });
   // Holidays and finished year-end exams replace the teaching-week label; matric stages come first.
   const calendar = calendarStatus(learner?.grade);
   const termLabel = matric

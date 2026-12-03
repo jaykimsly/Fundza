@@ -7,6 +7,7 @@ import { PageHeader } from '@/components/ui';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { formatDay, matricStage, type MatricStage } from '@/lib/school-calendar';
+import { loadEnrolmentYears } from '@/lib/enrolment-history';
 import type { ReportPrompt } from '@/lib/school-progress';
 
 export default function UploadPage() {
@@ -32,11 +33,14 @@ export default function UploadPage() {
 
   useEffect(() => {
     if (!studentId) return;
-    void supabase.from('students').select('grade, created_at, grades(grade_number)').eq('id', studentId).maybeSingle().then(({ data }) => {
+    void Promise.all([
+      supabase.from('students').select('grade, created_at, grades(grade_number)').eq('id', studentId).maybeSingle(),
+      loadEnrolmentYears(supabase, studentId),
+    ]).then(([{ data }, enrolments]) => {
       if (!data) return;
       const grades = data.grades as { grade_number?: number } | { grade_number?: number }[] | null;
       const grade = (Array.isArray(grades) ? grades[0]?.grade_number : grades?.grade_number) ?? data.grade;
-      setMatric(matricStage(grade, { joinedAt: data.created_at }));
+      setMatric(matricStage(grade, { joinedAt: data.created_at, enrolments }));
     });
   }, [studentId]);
 

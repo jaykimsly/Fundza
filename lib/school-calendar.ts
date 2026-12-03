@@ -87,12 +87,17 @@ export type MatricStage = {
 
 /**
  * Where a Grade 12 who wrote the NSC stands between finishing their papers and the end of re-marks.
- * Learners have no academic year, so an account created after the last paper is taken to belong to
- * next year's matrics. `papersDone` lets a learner whose own last paper was earlier switch sooner.
+ * An account created after the last paper is taken to belong to next year's matrics. When the
+ * learner's enrolments are known, only one enrolled in Grade 12 in the exam year wrote it, so a
+ * Grade 11 who moves up in January does not get last year's results. Without them (null, e.g.
+ * before migration 20261203130000) the sign-up date alone decides. `papersDone` lets a learner whose
+ * own last paper was earlier switch sooner.
  */
 export function matricStage(
   grade: number | null | undefined,
-  { today = new Date(), joinedAt, papersDone = false }: { today?: Date; joinedAt?: string | null; papersDone?: boolean } = {},
+  { today = new Date(), joinedAt, papersDone = false, enrolments = null }: {
+    today?: Date; joinedAt?: string | null; papersDone?: boolean; enrolments?: Array<{ academic_year: number; grade: number }> | null;
+  } = {},
 ): MatricStage | null {
   if (grade !== 12) return null;
   const t = startOfDay(today).getTime();
@@ -100,6 +105,7 @@ export function matricStage(
   if (!nsc) return null;
   const lastPaper = toDate(nsc.lastPaper).getTime();
   if (joinedAt && new Date(joinedAt).getTime() >= lastPaper + DAY) return null;
+  if (enrolments && !enrolments.some((e) => e.academic_year === nsc.examYear && e.grade === 12)) return null;
   if (!papersDone && t <= lastPaper) return null;
   const released = toDate(nsc.released).getTime();
   return {
