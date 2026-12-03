@@ -14,7 +14,7 @@ import { FestiveCard } from '@/components/FestivePlan';
 import ReportBanner from '@/components/ReportBanner';
 import RolloverDialog from '@/components/RolloverDialog';
 import { SCHOOL_HOLIDAYS, calendarStatus, formatDay, formatShortDay, matricStage, yearEndExamsDone } from '@/lib/school-calendar';
-import { festiveBreak } from '@/lib/school-progress';
+import { festiveBreak, type ReportPrompt } from '@/lib/school-progress';
 
 type StudentProfile = {
   id: string;
@@ -44,6 +44,9 @@ export default function Dashboard() {
   const [avatarUrl, setAvatarUrl] = useState('');
   const [loading, setLoading] = useState(true);
   const [examDates, setExamDates] = useState<ExamDates | null>(null);
+  // The rollover, report banner and festive card switch on once migration 20261203130000 is applied.
+  const [schoolYearReady, setSchoolYearReady] = useState(false);
+  const [reportAsk, setReportAsk] = useState<ReportPrompt | null>(null);
 
   useEffect(() => {
     const load = async () => {
@@ -70,6 +73,10 @@ export default function Dashboard() {
       setSubjects((subjectRows as unknown as StudentSubject[]) || []);
       // Exam windows and papers for this learner's grade, province and district.
       void fetch('/api/exam-dates', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((d) => d && setExamDates(d)).catch(() => {});
+      void fetch('/api/report-prompt', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((d) => {
+        setSchoolYearReady(d?.enabled === true);
+        setReportAsk(d?.prompt ?? null);
+      }).catch(() => {});
       setAttempts((attemptRows as QuizAttempt[]) || []);
       if (media?.avatar_path) {
         const { data } = await supabase.storage.from('student-identity').createSignedUrl(media.avatar_path, 3600);
@@ -207,12 +214,12 @@ export default function Dashboard() {
         </div>
       </header>
 
-      {profile && <RolloverDialog student={{ id: profile.id, grade: grade ?? null, created_at: profile.created_at }} onDone={() => window.location.reload()} />}
+      {profile && schoolYearReady && <RolloverDialog student={{ id: profile.id, grade: grade ?? null, created_at: profile.created_at }} onDone={() => window.location.reload()} />}
 
       <div className="fd-home-grid">
         <div className="fd-home-main">
-          {(grade === 10 || grade === 11) && <ReportBanner />}
-          {festive && grade && <FestiveCard grade={grade} breakEnd={festive.end_date} />}
+          {schoolYearReady && reportAsk && <ReportBanner initialPrompt={reportAsk} />}
+          {schoolYearReady && festive && grade && <FestiveCard grade={grade} breakEnd={festive.end_date} />}
           <section className="fd-mission" aria-labelledby="mission-title">
             <div className="fd-mission-top">
               <span className="fd-mission-tag"><AppIcon name="target" size={14} /> Today&apos;s mission</span>

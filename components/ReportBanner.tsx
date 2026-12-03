@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import AppIcon from '@/components/AppIcon';
 import { Button } from '@/components/ui';
 import { formatShortDay } from '@/lib/school-calendar';
@@ -29,14 +29,11 @@ export function ReportBannerView({ prompt, busy = false, error = '', onSnooze }:
   );
 }
 
-export default function ReportBanner() {
-  const [prompt, setPrompt] = useState<ReportPrompt | null>(null);
+/** `initialPrompt` comes from /api/report-prompt, which the home page reads once. */
+export default function ReportBanner({ initialPrompt }: { initialPrompt: ReportPrompt | null }) {
+  const [prompt, setPrompt] = useState<ReportPrompt | null>(initialPrompt);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-
-  useEffect(() => {
-    void fetch('/api/report-prompt', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((d) => setPrompt(d?.prompt ?? null)).catch(() => {});
-  }, []);
 
   if (!prompt || prompt.snoozedUntil) return null;
 

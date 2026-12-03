@@ -115,3 +115,16 @@ test('analyze route retries the job insert without the new columns and falls bac
   assert.match(route, /withSchemaFallback\(/);
   assert.match(route, /isMissingSchema\(enrolmentError\)/);
 });
+
+test('report prompt, alerts, festive page and enrolment writes check for the migration', async () => {
+  const [prompt, api, alerts, home, getReady, setup, rollover] = await Promise.all([
+    'lib/report-prompt.ts', 'app/api/report-prompt/route.ts', 'app/api/alerts/route.ts', 'app/page.tsx', 'app/get-ready/page.tsx', 'app/setup/page.tsx', 'components/RolloverDialog.tsx',
+  ].map((f) => readFile(f, 'utf8')));
+  assert.match(prompt, /reportPromptState\(/);
+  assert.match(api, /enabled/);
+  assert.match(alerts, /isMissingAlertKind\(/);
+  assert.match(home, /schoolYearReady/);
+  assert.match(getReady, /enabled/);
+  assert.match(setup, /isMissingSchema\(enrolError\)/);
+  assert.match(rollover, /isMissingSchema\(/);
+});

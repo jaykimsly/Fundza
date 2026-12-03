@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Button, FormError } from '@/components/ui';
 import { supabase } from '@/lib/supabase';
 import { ACADEMIC_YEARS } from '@/lib/school-calendar';
+import { isMissingSchema } from '@/lib/schema-guard';
 import { carryOverSubjects, rolloverPrompt, type Enrolment, type RolloverPrompt } from '@/lib/school-progress';
 
 const MIN_SUBJECTS = 6;
@@ -79,8 +80,9 @@ export default function RolloverDialog({ student, onDone }: { student: { id: str
   useEffect(() => {
     const load = async () => {
       const { data, error: loadError } = await supabase.from('enrolments').select('academic_year, grade, passed, confirmed_at').eq('student_id', student.id);
-      // Without enrolment rows to compare against (e.g. a read error) never ask.
-      if (loadError) return;
+      // Without enrolment rows to compare against never ask: before migration 20261203130000 the
+      // table is missing, and any other read error is logged.
+      if (loadError) { if (!isMissingSchema(loadError)) console.error('Enrolments read failed', loadError); return; }
       setPrompt(rolloverPrompt({ enrolments: (data || []) as Enrolment[], currentGrade: student.grade, joinedAt: student.created_at, years: ACADEMIC_YEARS }));
     };
     void load();
@@ -132,6 +134,8 @@ export default function RolloverDialog({ student, onDone }: { student: { id: str
       p_subjects: chosen.map((s) => ({ subject_id: s.subject_id, current_percentage: s.current, target_percentage: s.target })),
     });
     setBusy(false);
+    // confirm_enrolment comes with the migration; if it is missing, close quietly.
+    if (isMissingSchema(saveError)) { setPrompt(null); return; }
     if (saveError) { setError(`We could not save your subjects. Try again. (${saveError.message})`); return; }
     setPrompt(null);
     onDone();

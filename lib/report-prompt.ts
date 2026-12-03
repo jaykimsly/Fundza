@@ -1,35 +1,29 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AlertDraft } from '@/lib/alerts';
 import { ACADEMIC_YEARS, TERMS, formatShortDay } from '@/lib/school-calendar';
-import { reportPrompt, type Enrolment, type ReportPrompt, type ReportSnooze } from '@/lib/school-progress';
+import { MIGRATION_MISSING, schemaState, warnOnce } from '@/lib/schema-guard';
+import { reportPromptState, type Enrolment, type ReportPromptStateResult, type ReportSnooze, type ReportUpload } from '@/lib/school-progress';
 
-export type ReportPromptState = {
-  prompt: ReportPrompt | null;
-  /** Report periods (year and term) already uploaded among the ones Fundza asks for. */
-  uploaded: Array<{ academicYear: number; term: number }>;
-  /** The last snooze of the current prompt that has run out, if any (so alerts can ask again). */
-  expiredSnooze: string | null;
-};
+export type ReportPromptState = ReportPromptStateResult;
 
-/** The learner's report prompt today, read with their own (RLS-limited) client. */
+/**
+ * The learner's report prompt today, read with their own (RLS-limited) client. Before migration
+ * 20261203130000 the reads fail with a missing table or column: the prompt is then disabled (no
+ * banner, no alerts) and one server warning is logged.
+ */
 export async function loadReportPrompt(supabase: SupabaseClient, learner: { studentId: string; grade: number | null }, now = new Date()): Promise<ReportPromptState> {
-  const [{ data: enrolments, error: enrolError }, { data: jobs }, { data: snoozes }] = await Promise.all([
+  const [enrolments, jobs, snoozes] = await Promise.all([
     supabase.from('enrolments').select('academic_year, grade, passed, confirmed_at').eq('student_id', learner.studentId),
     supabase.from('analysis_jobs').select('term, academic_year, created_at, status').eq('student_id', learner.studentId).neq('status', 'failed').order('created_at', { ascending: false }).limit(100),
     supabase.from('report_prompt_snoozes').select('academic_year, term, snoozed_until').eq('student_id', learner.studentId),
   ]);
-  // Without enrolments the grade of last year is unknown, so ask nothing rather than guess.
-  if (enrolError) return { prompt: null, uploaded: [], expiredSnooze: null };
-  const uploads = (jobs || []).map((j) => ({ term: j.term as string | null, academic_year: j.academic_year as number | null, created_at: j.created_at as string | null }));
-  const input = { currentGrade: learner.grade, enrolments: (enrolments || []) as Enrolment[], snoozes: (snoozes || []) as ReportSnooze[], today: now, years: ACADEMIC_YEARS, terms: TERMS };
-  const prompt = reportPrompt({ ...input, uploads });
-  // What would be asked if nothing were uploaded tells which uploaded periods to stop alerting about.
-  const unfiltered = prompt ?? reportPrompt({ ...input, uploads: [] });
-  const uploaded = !prompt && unfiltered ? [{ academicYear: unfiltered.academicYear, term: unfiltered.term }] : [];
-  const expired = prompt && !prompt.snoozedUntil
-    ? (snoozes || []).filter((s) => s.academic_year === prompt.academicYear && s.term === prompt.term).map((s) => s.snoozed_until as string)[0] ?? null
-    : null;
-  return { prompt, uploaded, expiredSnooze: expired };
+  const schema = schemaState([enrolments, jobs, snoozes]);
+  if (schema === 'missing') warnOnce('report-prompt', `report prompt: ${MIGRATION_MISSING}; report prompts are off`);
+  if (schema === 'error') console.error('report prompt reads failed', enrolments.error || jobs.error || snoozes.error);
+  return reportPromptState(
+    { enrolments: enrolments as { data: Enrolment[] | null }, jobs: jobs as { data: ReportUpload[] | null }, snoozes: snoozes as { data: ReportSnooze[] | null } },
+    { schema, currentGrade: learner.grade, today: now, years: ACADEMIC_YEARS, terms: TERMS },
+  );
 }
 
 /**

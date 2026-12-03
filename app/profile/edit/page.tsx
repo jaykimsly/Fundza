@@ -9,6 +9,7 @@ import { Badge, Button, FormError, PageHeader, Panel, SelectField, TextField } f
 import { supabase } from '@/lib/supabase';
 import type { Grade, School, SubjectCatalog } from '@/types';
 import { schoolYear } from '@/lib/school-calendar';
+import { isMissingSchema } from '@/lib/schema-guard';
 
 const PROVINCES = ['Eastern Cape', 'Free State', 'Gauteng', 'KwaZulu-Natal', 'Limpopo', 'Mpumalanga', 'North West', 'Northern Cape', 'Western Cape'];
 const MIN_SUBJECTS = 6;
@@ -175,7 +176,7 @@ export default function EditProfilePage() {
       const { data: enrolment } = year ? await supabase.from('enrolments').select('academic_year').eq('student_id', student.id).eq('academic_year', year).not('confirmed_at', 'is', null).maybeSingle() : { data: null };
       if (year && enrolment && gradeNumber) {
         const { error: enrolError } = await supabase.rpc('confirm_enrolment', { p_year: year, p_grade: gradeNumber, p_passed: null, p_source: 'profile', p_subjects: rows.map((r) => ({ subject_id: r.subject_id, current_percentage: r.current_percentage, target_percentage: r.target_percentage })) });
-        if (enrolError) console.error('Enrolment update failed', enrolError);
+        if (enrolError && !isMissingSchema(enrolError)) console.error('Enrolment update failed', enrolError);
       }
 
       localStorage.setItem('fundza_student', JSON.stringify(updated));

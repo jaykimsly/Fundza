@@ -16,6 +16,8 @@ export default function GetReadyPage() {
   const [prefs, setPrefs] = useState({ repeating: false, includePublicHolidays: false });
   const [plan, setPlan] = useState<FestivePlan | null>(null);
   const [error, setError] = useState('');
+  // The plan reads enrolments and report years from migration 20261203130000; off until it is applied.
+  const [enabled, setEnabled] = useState<boolean | null>(null);
 
   useEffect(() => {
     const load = async () => {
@@ -24,6 +26,8 @@ export default function GetReadyPage() {
       const { data } = await supabase.from('students').select('id, grade, grades(grade_number)').eq('auth_user_id', session.user.id).maybeSingle();
       if (!data) { router.push('/setup'); return; }
       const grades = data.grades as unknown as { grade_number: number } | null;
+      const ready = await fetch('/api/report-prompt', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      setEnabled(ready?.enabled === true);
       setPrefs(readFestivePrefs(data.id));
       setStudent({ id: data.id, grade: grades?.grade_number ?? data.grade ?? null });
     };
@@ -34,11 +38,11 @@ export default function GetReadyPage() {
   const today = new Date();
   const holiday = festiveBreak({ grade, examsDone: yearEndExamsDone(grade, today), today, holidays: SCHOOL_HOLIDAYS });
 
-  const eligible = !!student && !!holiday && (student.grade === 10 || student.grade === 11);
+  const eligible = !!student && enabled === true && !!holiday && (student.grade === 10 || student.grade === 11);
   const holidayId = holiday?.id;
 
   useEffect(() => {
-    if (!student || !holiday || (student.grade !== 10 && student.grade !== 11)) return;
+    if (!student || !enabled || !holiday || (student.grade !== 10 && student.grade !== 11)) return;
     let alive = true;
     loadFestivePlan(supabase, { studentId: student.id, grade: student.grade, holiday, ...prefs })
       .then((p) => { if (alive) { setPlan(p); setError(''); } })
@@ -46,9 +50,9 @@ export default function GetReadyPage() {
     return () => { alive = false; };
     // The break is derived from the grade and today's date; its id stands in for the object.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [student, prefs, holidayId]);
+  }, [student, enabled, prefs, holidayId]);
 
-  const loading = !student || (eligible && !plan && !error);
+  const loading = !student || enabled === null || (eligible && !plan && !error);
 
   const update = (next: typeof prefs) => { setPrefs(next); if (student) writeFestivePrefs(student.id, next); };
 
