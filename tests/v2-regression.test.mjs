@@ -70,3 +70,11 @@ test('AI health check never spends Gemini generation quota', async () => {
   assert.match(dot, /STATUS_POLL_MS = 5 \* 60_000/);
   assert.match(dot, /visibilityState !== 'visible'/);
 });
+
+test('a rejected session is cleared and sent to sign in, not left to cookie-only pages', async () => {
+  const shell = await (await import('node:fs/promises')).readFile('components/AppShell.tsx', 'utf8');
+  assert.match(shell, /error: userError \} = await supabase\.auth\.getUser\(\)/);
+  assert.match(shell, /userError\?\.status === 401 \|\| userError\?\.status === 403/);
+  assert.match(shell, /signOut\(\{ scope: 'local' \}\)/);
+  assert.match(shell, /router\.replace\('\/login'\)/);
+});
