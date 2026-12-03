@@ -10,6 +10,7 @@ import { Avatar, ProgressBar, StatTile } from '@/components/ui';
 import type { ExamDates } from '@/lib/exam-dates';
 import { practisedToday, type QuizAttempt } from '@/lib/quest';
 import { questStatsFrom } from '@/lib/quest-data';
+import { formatDay, matricStage } from '@/lib/school-calendar';
 
 type StudentProfile = {
   id: string;
@@ -18,6 +19,7 @@ type StudentProfile = {
   unlisted_school_name: string | null;
   schools: { name: string } | null;
   grades: { grade_number: number } | null;
+  created_at: string | null;
 };
 
 type StudentSubject = {
@@ -90,12 +92,53 @@ export default function Dashboard() {
   const myPapers = (examDates?.papers || []).filter((p) => p.mine);
   // Papers are upcoming only, so exam mode ends after the learner's last paper even while Term 4 runs on.
   const papersLeft = subjects.length ? myPapers.length > 0 : (examDates?.papers.length ?? 0) > 0;
-  const examMode = term?.phase === 'final_exams' && papersLeft;
+  // A matric who has finished writing waits for results; no term work or exam prep applies.
+  const matric = matricStage(grade, { joinedAt: profile?.created_at, papersDone: term?.phase === 'final_exams' && !papersLeft });
+  const examMode = !matric && term?.phase === 'final_exams' && papersLeft;
   const termLabel = term?.phase === 'final_exams' && !papersLeft ? 'NSC exams finished' : term?.label;
   const nextPaper = myPapers[0];
   const paperDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-ZA', { weekday: 'short', day: 'numeric', month: 'short' });
 
-  const quests = examMode ? [
+  const optionalPractice = {
+    title: 'Optional: keep your skills sharp',
+    sub: 'A practice quiz keeps your streak going',
+    href: '/quiz',
+    xp: 120,
+    done: practisedToday(days, today),
+  };
+  const quests = matric ? (matric.stage === 'results_pending' ? [
+    {
+      title: 'Check your APS against your university choices',
+      sub: 'Progress works it out from your latest marks',
+      href: '/progress',
+      xp: 0,
+      done: false,
+    },
+    {
+      title: 'Know your options if a result disappoints',
+      sub: `Re-marks until ${formatDay(matric.remarkClose)} · rewrites in May/June`,
+      href: '/profile#rewrites',
+      xp: 0,
+      done: false,
+    },
+    optionalPractice,
+  ] : [
+    {
+      title: 'Add your NSC results',
+      sub: 'From your statement of results',
+      href: '/upload',
+      xp: 80,
+      done: false,
+    },
+    {
+      title: 'Re-mark or rewrite?',
+      sub: `Re-mark applications close on ${formatDay(matric.remarkClose)} · rewrites in May/June`,
+      href: '/profile#rewrites',
+      xp: 0,
+      done: false,
+    },
+    optionalPractice,
+  ]) : examMode ? [
     {
       title: nextPaper ? `Revise for ${nextPaper.subject_name} ${nextPaper.paper}` : 'Revise your next exam subject',
       sub: nextPaper ? `${paperDate(nextPaper.exam_date)} at ${nextPaper.start_time.slice(0, 5)}` : 'Check your exam timetable',
@@ -152,7 +195,7 @@ export default function Dashboard() {
         <div>
           <p className="fd-section-label">Grade {grade ?? '–'}{schoolName ? ` · ${schoolName}` : ''}</p>
           <h1>Welcome back, {firstName}</h1>
-          <p>{term ? `Term ${term.term}, week ${term.week} · ${termLabel}. ` : ''}Here&apos;s your mission for today.</p>
+          <p>{matric ? `NSC ${matric.examYear} finished. ${matric.stage === 'results_pending' ? 'Here\u2019s what to do while you wait.' : 'Your results are out.'}` : <>{term ? `Term ${term.term}, week ${term.week} · ${termLabel}. ` : ''}Here&apos;s your mission for today.</>}</p>
         </div>
       </header>
 
@@ -163,14 +206,14 @@ export default function Dashboard() {
               <span className="fd-mission-tag"><AppIcon name="target" size={14} /> Today&apos;s mission</span>
               <span className="fd-mission-tag"><AppIcon name="bolt" size={14} /> {quests.reduce((s, q) => s + q.xp, 0)} XP available</span>
             </div>
-            <h2 id="mission-title">{examMode ? (bosses[0]?.status === 'live' ? `Final exams: ${bosses[0].days} days to go. Stay sharp.` : 'Exam season. Stay sharp.') : focusName ? `Close the gap in ${focusName}.` : 'Start your first study streak.'}</h2>
-            <p>Finish all three quests to earn your XP and keep your streak alive.</p>
+            <h2 id="mission-title">{matric ? (matric.stage === 'results_pending' ? `You've finished writing. Results come out on ${formatDay(matric.released)}.` : 'Your NSC results are out.') : examMode ? (bosses[0]?.status === 'live' ? `Final exams: ${bosses[0].days} days to go. Stay sharp.` : 'Exam season. Stay sharp.') : focusName ? `Close the gap in ${focusName}.` : 'Start your first study streak.'}</h2>
+            <p>{matric ? (matric.stage === 'results_pending' ? `${matric.daysToResults} day${matric.daysToResults === 1 ? '' : 's'} to go${matric.verified ? '' : ' (date not yet confirmed by the DBE)'}. While you wait, check your APS and know your options.` : `Add them to see your final APS, and decide on re-marks before ${formatDay(matric.remarkClose)}.`) : 'Finish all three quests to earn your XP and keep your streak alive.'}</p>
             <div className="fd-mquest-list">
               {quests.map((q) => (
                 <Link key={q.title} href={q.href} className={`fd-mquest${q.done ? ' is-done' : ''}`}>
                   <span className="fd-mquest-check" aria-hidden="true"><AppIcon name={q.done ? 'check' : 'arrow'} size={16} /></span>
                   <span><span className="fd-mquest-title">{q.title}</span><span className="fd-mquest-sub">{q.sub}</span></span>
-                  <span className="fd-mquest-xp">+{q.xp} XP</span>
+                  {q.xp > 0 && <span className="fd-mquest-xp">+{q.xp} XP</span>}
                 </Link>
               ))}
             </div>

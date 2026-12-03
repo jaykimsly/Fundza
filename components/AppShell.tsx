@@ -10,7 +10,7 @@ import ServiceStatusDot from '@/components/ServiceStatusDot';
 import ThemeMenu from '@/components/ThemeMenu';
 import AlertsMenu from '@/components/AlertsMenu';
 import { applyTheme, isThemeId, readAppliedTheme } from '@/lib/themes';
-import { currentTerm, nextTerm } from '@/lib/school-calendar';
+import { currentTerm, formatDay, matricStage, nextTerm } from '@/lib/school-calendar';
 
 const PUBLIC_ROUTES = ['/login', '/auth', '/legal', '/landing', '/privacy', '/terms', '/copyright'];
 const REQUIRED_DOCUMENTS = ['terms', 'privacy', 'copyright', 'legal'] as const;
@@ -39,6 +39,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [checkingLegal, setCheckingLegal] = useState(true);
   const [showNav, setShowNav] = useState(false);
+  const [learner, setLearner] = useState<{ grade: number | null; joinedAt: string | null } | null>(null);
   const isLegalRoute = useMemo(() => pathname === '/legal' || pathname.startsWith('/legal/'), [pathname]);
 
   useEffect(() => {
@@ -58,9 +59,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      // Apply the theme saved on the profile (e.g. first visit on a new device).
-      void supabase.from('students').select('theme').eq('auth_user_id', user.id).maybeSingle().then(({ data }) => {
+      // Apply the theme saved on the profile (e.g. first visit on a new device); grade drives the term label.
+      void supabase.from('students').select('theme, grade, created_at, grades(grade_number)').eq('auth_user_id', user.id).maybeSingle().then(({ data }) => {
         if (data && isThemeId(data.theme) && data.theme !== readAppliedTheme()) applyTheme(data.theme);
+        if (!cancelled && data) {
+          const grades = data.grades as { grade_number?: number } | { grade_number?: number }[] | null;
+          const gradeNumber = Array.isArray(grades) ? grades[0]?.grade_number : grades?.grade_number;
+          setLearner({ grade: gradeNumber ?? data.grade ?? null, joinedAt: data.created_at ?? null });
+        }
       });
 
       const { data: docs, error: docsError } = await supabase.from('legal_documents').select('document_type, version').eq('required', true);
@@ -109,7 +115,12 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   const term = currentTerm();
   const upcoming = term ? null : nextTerm();
-  const termLabel = term ? `Term ${term.term} · Week ${Math.min(term.week, term.weeks)} of ${term.weeks}` : upcoming ? `Holidays · Term ${upcoming.term} starts ${new Date(`${upcoming.start}T00:00:00`).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' })}` : 'Keep your streak going';
+  const matric = matricStage(learner?.grade, { joinedAt: learner?.joinedAt });
+  const termLabel = matric
+    ? matric.stage === 'results_pending'
+      ? `NSC done · results in ${matric.daysToResults} day${matric.daysToResults === 1 ? '' : 's'}`
+      : `NSC results out · re-marks until ${formatDay(matric.remarkClose)}`
+    : term ? `Term ${term.term} · Week ${Math.min(term.week, term.weeks)} of ${term.weeks}` : upcoming ? `Holidays · Term ${upcoming.term} starts ${new Date(`${upcoming.start}T00:00:00`).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' })}` : 'Keep your streak going';
   const todayLabel = new Date().toLocaleDateString('en-ZA', { weekday: 'long', day: 'numeric', month: 'long' });
 
   if (checkingLegal && !isPublicRoute(pathname)) return <AppLoader message="Checking your account and preparing Fundza..." />;
@@ -134,8 +145,17 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           <div className="fd-sidebar-spacer" />
           <div className="fd-sidebar-promo">
             <strong>{termLabel}</strong>
-            <p>Every practice question earns XP and keeps your streak alive.</p>
-            <Link href="/quiz"><AppIcon name="bolt" size={14} /> Practise now</Link>
+            {matric ? (
+              <>
+                <p>{matric.stage === 'results_pending' ? `You've finished writing. Results come out on ${formatDay(matric.released)}.` : 'Add your NSC results to see your final APS.'}</p>
+                <Link href={matric.stage === 'results_pending' ? '/progress' : '/upload'}><AppIcon name="bolt" size={14} /> {matric.stage === 'results_pending' ? 'Check your APS' : 'Add your results'}</Link>
+              </>
+            ) : (
+              <>
+                <p>Every practice question earns XP and keeps your streak alive.</p>
+                <Link href="/quiz"><AppIcon name="bolt" size={14} /> Practise now</Link>
+              </>
+            )}
           </div>
           <div className="fd-sidebar-footer"><Link href="/profile"><span className="fd-sidebar-icon" aria-hidden="true"><AppIcon name="user" size={18} /></span><span>Profile & settings</span></Link></div>
         </div>

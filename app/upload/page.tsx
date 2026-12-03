@@ -5,6 +5,8 @@ import DocumentUploader from '@/components/DocumentUploader';
 import AnalysisResults from '@/components/AnalysisResults';
 import { PageHeader } from '@/components/ui';
 import { useRouter } from 'next/navigation';
+import { supabase } from '@/lib/supabase';
+import { formatDay, matricStage, type MatricStage } from '@/lib/school-calendar';
 
 export default function UploadPage() {
   const [studentId, setStudentId] = useState(() => typeof window === 'undefined' ? '' : localStorage.getItem('fundza_student_id') || '');
@@ -12,21 +14,38 @@ export default function UploadPage() {
   const [extractedSubjects, setExtractedSubjects] = useState<any[]>([]);
   const router = useRouter();
 
+  const [matric, setMatric] = useState<MatricStage | null>(null);
+
   useEffect(() => {
     if (!studentId) router.push('/setup');
   }, [router, studentId]);
+
+  useEffect(() => {
+    if (!studentId) return;
+    void supabase.from('students').select('grade, created_at, grades(grade_number)').eq('id', studentId).maybeSingle().then(({ data }) => {
+      if (!data) return;
+      const grades = data.grades as { grade_number?: number } | { grade_number?: number }[] | null;
+      const grade = (Array.isArray(grades) ? grades[0]?.grade_number : grades?.grade_number) ?? data.grade;
+      setMatric(matricStage(grade, { joinedAt: data.created_at }));
+    });
+  }, [studentId]);
 
   return (
     <main className="fd-shell-content">
       <PageHeader
         eyebrow="Review"
-        title="Add your latest marks"
-        description="Upload a report or marked test, take a photo, or paste the results. Fundza reads the marks, you confirm them, and your plan updates."
+        title={matric ? 'Add your NSC results' : 'Add your latest marks'}
+        description={matric?.stage === 'results_pending'
+          ? `Your NSC results come out on ${formatDay(matric.released)}. Add them here once you have your statement of results. You can still add a trial or school report now.`
+          : matric
+            ? 'Upload or photograph your statement of results, or paste the marks. Fundza reads them, you confirm them, and your APS updates.'
+            : 'Upload a report or marked test, take a photo, or paste the results. Fundza reads the marks, you confirm them, and your plan updates.'}
       />
 
       {studentId && (
         <DocumentUploader
           studentId={studentId}
+          matric={matric}
           onAnalysisComplete={(analysisData, subjects) => {
             setAnalysis(analysisData);
             if (subjects) setExtractedSubjects(subjects);
