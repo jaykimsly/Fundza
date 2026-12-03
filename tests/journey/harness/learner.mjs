@@ -211,11 +211,20 @@ export class Learner {
     };
   }
 
-  async rollover(when, { passed, drop = [], add = [], stopAfterAnswer = false }) {
+  async rollover(when, { passed, missedPassed = passed, drop = [], add = [], stopAfterAnswer = false }) {
     this.at(when);
     let prompt = this.rolloverState();
     if (!prompt) return null;
     const shown = { ...prompt };
+    // A school year with no sign-in is answered first, on its own (RolloverDialog answer → answer_missed_year).
+    while (prompt?.missed) {
+      const grade = missedPassed ? prompt.fromGrade + 1 : prompt.fromGrade;
+      const { error } = await this.client.rpc('answer_missed_year', { p_year: prompt.year, p_grade: grade, p_passed: missedPassed });
+      if (error) { this.note('rollover-missed-year-failed', { year: prompt.year, error: error.message }); return { shown, error }; }
+      this.note('rollover-missed-year', { year: prompt.year, fromGrade: prompt.fromGrade, toGrade: grade, passed: missedPassed });
+      prompt = this.rolloverState();
+    }
+    if (!prompt) return { shown, prompt: null, saved: false };
     if (prompt.step === 'ask') {
       const grade = passed ? prompt.fromGrade + 1 : prompt.fromGrade;
       const { error } = await this.client.rpc('answer_rollover', { p_year: prompt.year, p_grade: grade, p_passed: passed });

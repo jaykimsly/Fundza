@@ -179,12 +179,27 @@ tc('TC-078', { persona: 'E9', date: '2027-01-13', todo: 'Q1', title: 'an account
   expect(row(E9, '2027-01-13').actions.find((a) => a.startsWith('rollover shown')), 'rollover shown: Did you pass to Grade 12? (2027, step ask)', 'E9-03');
 });
 
-tc('TC-079', { persona: 'P2', title: 'a skipped school year still gets its enrolment row (0039: one row per learner per school year)', bug: 'B15', where: 'lib/school-progress.ts:rolloverPrompt; answer_rollover' }, async () => {
+tc('TC-079', { persona: 'P2', title: 'a skipped school year still gets its enrolment row (0039: one row per learner per school year)', bug: 'B15', where: 'lib/school-progress.ts:rolloverPrompt; answer_missed_year (migration 20261203170000)' }, async () => {
   const l = new Learner('TC079');
   await l.signUp('2025-02-03T16:00', { grade: 10, subjects: SUBJECTS7 });
   const r = await l.rollover('2027-01-20T17:00', { passed: true });
-  given(r?.shown?.fromGrade === 10, 'asked one question from Grade 10');
-  expect(l.db.tables.enrolments.map((e) => e.academic_year).sort(), [2025, 2026, 2027], 'enrolment years');
+  given(r?.shown?.fromGrade === 10 && r.shown.year === 2026 && r.shown.missed, 'asked about 2026 first, from Grade 10');
+  expect(l.db.tables.enrolments.map((e) => `${e.academic_year} Gr ${e.grade}${e.confirmed_at ? '' : ' (unconfirmed)'}`).sort(), ['2025 Gr 10', '2026 Gr 11', '2027 Gr 12'], 'enrolment years');
+  expect(view(r.shown).includes('In 2026, did you pass to Grade 11?'), true, 'missed-year question');
+  if (dbAvailable) {
+    // The SQL (the local database's clock is the real one, so "this year" is year()).
+    const y = year();
+    const setup = `${SEED} update public.students set created_at = '${y - 2}-02-03T08:00:00Z', grade = 10, grade_id = '20000000-0000-4000-8000-000000000010' where id = '${STUDENT_A}';
+      insert into public.enrolments (student_id, academic_year, grade, source, confirmed_at) values ('${STUDENT_A}', ${y - 2}, 10, 'setup', now());`;
+    const ok = psqlTry(`${setup}${as(USER_A)} select public.answer_missed_year(${y - 1}, 11, true); reset role; select string_agg(academic_year || ':' || grade || ':' || (confirmed_at is not null), ',' order by academic_year) from public.enrolments where student_id = '${STUDENT_A}'`);
+    expect(ok.out.split('\n').pop(), `${y - 2}:10:true,${y - 1}:11:true`, 'local Postgres: missed year saved, confirmed');
+    const current = psqlTry(`${setup}${as(USER_A)} select public.answer_missed_year(${y}, 11, true)`);
+    expect(/Only a school year Fundza missed/.test(current.error || ''), true, `the current year: "${current.error?.split('\n')[0]}"`);
+    const skip = psqlTry(`${setup}${as(USER_A)} select public.answer_missed_year(${y - 1}, 12, true)`);
+    expect(/does not follow/.test(skip.error || ''), true, `two grades up: "${skip.error?.split('\n')[0]}"`);
+    const anon = psqlTry(`${setup}${asAnon} select public.answer_missed_year(${y - 1}, 11, true)`);
+    expect(/permission denied for function answer_missed_year/.test(anon.error || ''), true, `anon: "${anon.error?.split('\n')[0]}"`);
+  }
 });
 
 tc('TC-080', { persona: 'P2', title: '"Change answer" then reload shows the question again, not the old answer', bug: 'B16', where: 'components/RolloverDialog.tsx back; withdraw_rollover_answer (migration 20261203160000)' }, async () => {

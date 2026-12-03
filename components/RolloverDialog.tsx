@@ -30,8 +30,18 @@ export function RolloverDialogView({
   return (
     <div className="fd-crop-backdrop">
       <section className="fd-crop-modal fd-year-dialog" role="dialog" aria-modal="true" aria-labelledby="rollover-title">
-        <p className="fd-section-label">New school year · {prompt.year}{prompt.verified ? '' : ' (provisional dates)'}</p>
-        {prompt.step === 'ask' ? (
+        <p className="fd-section-label">{prompt.missed ? 'Missed school year' : 'New school year'} · {prompt.year}{prompt.verified ? '' : ' (provisional dates)'}</p>
+        {prompt.step === 'ask' && prompt.missed ? (
+          <>
+            <h2 id="rollover-title">In {prompt.year}, did you pass to Grade {n + 1}?</h2>
+            <p className="fd-year-dialog-lead">Fundza has no record of {prompt.year}. In {prompt.year - 1} you were in Grade {n}. Then we&apos;ll ask about this year.</p>
+            <FormError>{error}</FormError>
+            <div className="fd-year-dialog-choices">
+              <Button block onClick={() => onAnswer(true)} disabled={busy}>Yes, Grade {n + 1} in {prompt.year}</Button>
+              <Button block variant="secondary" onClick={() => onAnswer(false)} disabled={busy}>I repeated Grade {n} in {prompt.year}</Button>
+            </div>
+          </>
+        ) : prompt.step === 'ask' ? (
           <>
             <h2 id="rollover-title">Did you pass to Grade {n + 1}?</h2>
             <p className="fd-year-dialog-lead">Last year you were in Grade {n}. Tell Fundza where you are now so your subjects, topics and exams match.</p>
@@ -74,6 +84,9 @@ export default function RolloverDialog({ student, onDone }: { student: { id: str
   const [subjects, setSubjects] = useState<RolloverSubject[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [reloads, setReloads] = useState(0);
+  // Without answer_missed_year (migration 20261203170000 not applied) only this year is asked, as before.
+  const [askMissedYears, setAskMissedYears] = useState(true);
 
   useEffect(() => {
     const load = async () => {
@@ -81,10 +94,10 @@ export default function RolloverDialog({ student, onDone }: { student: { id: str
       // Without enrolment rows to compare against never ask: before migration 20261203130000 the
       // table is missing, and any other read error is logged.
       if (loadError) { if (!isMissingSchema(loadError)) console.error('Enrolments read failed', loadError); return; }
-      setPrompt(rolloverPrompt({ enrolments: (data || []) as Enrolment[], currentGrade: student.grade, joinedAt: student.created_at, years: ACADEMIC_YEARS }));
+      setPrompt(rolloverPrompt({ enrolments: (data || []) as Enrolment[], currentGrade: student.grade, joinedAt: student.created_at, years: ACADEMIC_YEARS, askMissedYears }));
     };
     void load();
-  }, [student.id, student.grade, student.created_at]);
+  }, [student.id, student.grade, student.created_at, askMissedYears, reloads]);
 
   // Subject step: the new grade's catalogue with last year's subjects (matched by name) preselected.
   useEffect(() => {
@@ -113,6 +126,15 @@ export default function RolloverDialog({ student, onDone }: { student: { id: str
   const answer = async (passed: boolean) => {
     setBusy(true); setError('');
     const grade = passed ? prompt.fromGrade + 1 : prompt.fromGrade;
+    if (prompt.missed) {
+      // A missed year is saved confirmed on its own (no subject step); then the next year is asked.
+      const { error: missedError } = await supabase.rpc('answer_missed_year', { p_year: prompt.year, p_grade: grade, p_passed: passed });
+      setBusy(false);
+      if (isMissingSchema(missedError)) { setAskMissedYears(false); return; }
+      if (missedError) { console.error('Missed year answer failed', missedError); setError(rolloverErrorMessage(missedError, 'ask')); return; }
+      setReloads((n) => n + 1);
+      return;
+    }
     // Saved unconfirmed so the picker resumes if the learner leaves before saving subjects. Learners
     // cannot write enrolments directly; answer_rollover checks the year and that the grade follows.
     const { error: saveError } = await supabase.rpc('answer_rollover', { p_year: prompt.year, p_grade: grade, p_passed: passed });

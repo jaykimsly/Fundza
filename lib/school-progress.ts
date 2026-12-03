@@ -36,6 +36,8 @@ export type RolloverPrompt = {
   toGrade: number | null;
   passed: boolean | null;
   verified: boolean;
+  /** A past school year with no enrolment (the learner did not sign in): answered alone, with no subject step. */
+  missed: boolean;
 };
 
 /**
@@ -44,6 +46,11 @@ export type RolloverPrompt = {
  * no enrolment rows counts as enrolled in the year they joined. A row for this year that is not yet
  * confirmed means they answered but did not save subjects, so the picker resumes. Grade 12 keeps the
  * matric stages and is never asked.
+ *
+ * A school year with no sign-in at all still gets its row (0039: one row per learner per school
+ * year): the oldest missed year is asked about first ("In 2026, did you pass to Grade 11?", saved by
+ * answer_missed_year), then the next, then this year with its subject step. `askMissedYears: false`
+ * (the RPC's migration not applied) asks for this year only, as before.
  */
 export function rolloverPrompt({
   enrolments,
@@ -51,12 +58,14 @@ export function rolloverPrompt({
   joinedAt,
   today = new Date(),
   years,
+  askMissedYears = true,
 }: {
   enrolments: Enrolment[];
   currentGrade: number | null | undefined;
   joinedAt?: string | null;
   today?: Date;
   years: AcademicYear[];
+  askMissedYears?: boolean;
 }): RolloverPrompt | null {
   const year = yearOf(today, years);
   if (!year) return null;
@@ -69,10 +78,13 @@ export function rolloverPrompt({
   }
   const fromGrade = latest?.grade ?? currentGrade ?? null;
   if (fromGrade !== 10 && fromGrade !== 11) return null;
+  const latestYear = latest?.academic_year ?? (joinedAt ? yearOf(new Date(joinedAt), years)?.year : undefined);
+  const missed = askMissedYears && latestYear != null && latestYear < year.year - 1 ? years.find((y) => y.year === latestYear + 1) : undefined;
+  if (missed) return { year: missed.year, fromGrade, step: 'ask', toGrade: null, passed: null, verified: missed.verified, missed: true };
   const pending = enrolments.find((e) => e.academic_year === year.year && !e.confirmed_at && e.passed !== null);
   return pending
-    ? { year: year.year, fromGrade, step: 'subjects', toGrade: pending.grade, passed: pending.passed, verified: year.verified }
-    : { year: year.year, fromGrade, step: 'ask', toGrade: null, passed: null, verified: year.verified };
+    ? { year: year.year, fromGrade, step: 'subjects', toGrade: pending.grade, passed: pending.passed, verified: year.verified, missed: false }
+    : { year: year.year, fromGrade, step: 'ask', toGrade: null, passed: null, verified: year.verified, missed: false };
 }
 
 /**

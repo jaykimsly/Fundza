@@ -9,9 +9,9 @@
  * - No RLS: every query is already filtered by student_id in the code under test, and the signed-in
  *   learner is the only learner in a persona's database. RLS and grants are checked separately on a
  *   throwaway local Postgres (tests/journey/db).
- * - `confirm_enrolment`, `answer_rollover` and `withdraw_rollover_answer` are JavaScript mirrors of
- *   the SQL functions in migrations 20261203130000 and 20261203160000 (same checks, same error
- *   codes). The SQL itself runs in tests/journey/db.
+ * - `confirm_enrolment`, `answer_rollover`, `withdraw_rollover_answer` and `answer_missed_year` are
+ *   JavaScript mirrors of the SQL functions in migrations 20261203130000, 20261203160000 and
+ *   20261203170000 (same checks, same error codes). The SQL itself runs in tests/journey/db.
  * - Unique keys come from the migrations (enrolments pk, report_prompt_snoozes pk, learner_alerts
  *   (student_id, dedupe_key)).
  */
@@ -281,6 +281,30 @@ const RPCS = {
     const existing = enrolments.find((e) => e.student_id === studentId && e.academic_year === p_year);
     if (existing) Object.assign(existing, { grade: p_grade, grade_id: grade.id, passed: p_passed, source: 'rollover', updated_at: now });
     else enrolments.push({ student_id: studentId, academic_year: p_year, grade: p_grade, grade_id: grade.id, passed: p_passed, confirmed_at: null, source: 'rollover', created_at: now, updated_at: now });
+    return { data: null, error: null };
+  },
+
+  answer_missed_year(db, studentId, { p_year, p_grade, p_passed }) {
+    if (!studentId) return err('42501', 'No learner profile for this user');
+    if (p_passed === null || p_passed === undefined) return err('22023', 'Say whether you passed');
+    const current = schoolYearOf(db, sastDay(new Date()));
+    const enrolments = rowsOf(db, 'enrolments');
+    const latest = enrolments.filter((e) => e.student_id === studentId && e.confirmed_at).sort((a, b) => b.academic_year - a.academic_year)[0];
+    let latestYear = latest?.academic_year;
+    let from = latest?.grade;
+    if (latestYear == null) {
+      const s = rowsOf(db, 'students').find((x) => x.id === studentId);
+      latestYear = schoolYearOf(db, sastDay(new Date(s.created_at)));
+      from = rowsOf(db, 'grades').find((g) => g.id === s?.grade_id)?.grade_number ?? s?.grade;
+    }
+    if (p_year !== latestYear + 1 || p_year >= current) return err('22023', 'Only a school year Fundza missed can be filled in');
+    if (from !== 10 && from !== 11) return err('22023', 'Only Grades 10 and 11 move up here');
+    if (p_grade !== (p_passed ? from + 1 : from)) return err('22023', `Grade ${p_grade} does not follow from Grade ${from}`);
+    const grade = rowsOf(db, 'grades').find((g) => g.grade_number === p_grade);
+    const now = new Date().toISOString();
+    const existing = enrolments.find((e) => e.student_id === studentId && e.academic_year === p_year);
+    if (existing) Object.assign(existing, { grade: p_grade, grade_id: grade.id, passed: p_passed, confirmed_at: now, source: 'rollover', updated_at: now });
+    else enrolments.push({ student_id: studentId, academic_year: p_year, grade: p_grade, grade_id: grade.id, passed: p_passed, confirmed_at: now, source: 'rollover', created_at: now, updated_at: now });
     return { data: null, error: null };
   },
 
