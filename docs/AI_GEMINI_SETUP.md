@@ -59,7 +59,7 @@ and falls back automatically on rate limits, exhausted free quota, outages or re
 2. Groq — `GROQ_API_KEY` (https://console.groq.com/keys), model `GROQ_MODEL`
 3. OpenRouter free models — `OPENROUTER_API_KEY` (https://openrouter.ai/settings/keys), model `OPENROUTER_MODEL` (only `:free` models are used)
 4. Cerebras — `CEREBRAS_API_KEY` (https://cloud.cerebras.ai), model `CEREBRAS_MODEL`
-5. Vercel AI Gateway — `AI_GATEWAY_API_KEY`, model `AI_MODEL`
+5. Vercel AI Gateway — `AI_GATEWAY_API_KEY`, model `AI_GATEWAY_MODEL` (the older `AI_MODEL` still works)
 
 Set `AI_PROVIDER_ORDER` (e.g. `groq,openrouter,cerebras,gateway`) to reorder the free providers.
 Free model lists change often: if a configured model is retired, `lib/ai-chain.ts` asks the

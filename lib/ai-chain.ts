@@ -22,6 +22,8 @@ type ProviderConfig = {
   keyEnv: string;
   baseUrl: string;
   modelEnv: string;
+  /** Older name for the model variable, still read when `modelEnv` is unset. */
+  legacyModelEnv?: string;
   defaultModel: string;
   /** Regexes tried in order against the provider's live model list when the default is gone. */
   prefer: RegExp[];
@@ -50,7 +52,7 @@ const PROVIDERS: ProviderConfig[] = [
   },
   {
     id: 'gateway', name: 'Vercel AI Gateway', keyEnv: 'AI_GATEWAY_API_KEY', baseUrl: (process.env.AI_GATEWAY_BASE_URL || 'https://ai-gateway.vercel.sh/v1').replace(/\/$/, ''),
-    modelEnv: 'AI_MODEL', defaultModel: 'minimax/minimax-m3-free',
+    modelEnv: 'AI_GATEWAY_MODEL', legacyModelEnv: 'AI_MODEL', defaultModel: 'minimax/minimax-m3-free',
     prefer: [/-free$/, /free/i],
   },
 ];
@@ -151,7 +153,7 @@ export async function runOnFreeChain<T>(system: string, user: string, parse: (te
 
   for (const p of providers) {
     if ((cooldownUntil.get(p.id) || 0) > Date.now()) { failures.push(`${p.name}: resting after a rate limit`); continue; }
-    let model = chosenModel.get(p.id) || process.env[p.modelEnv] || p.defaultModel;
+    let model = chosenModel.get(p.id) || process.env[p.modelEnv] || (p.legacyModelEnv && process.env[p.legacyModelEnv]) || p.defaultModel;
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
         const text = await chat(p, model, system, user, options.json ?? true);
