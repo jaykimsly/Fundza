@@ -94,3 +94,12 @@ test('unsupported Vercel cron is absent from V2 configuration', () => {
   assert.doesNotMatch(config, /"crons"\s*:/);
   assert.doesNotMatch(config, /\* \* \* \* \*/);
 });
+
+test('analysis recovery runs on a private Vercel schedule, not a public cron', () => {
+  const config = JSON.parse(read('vercel.json'));
+  const schedule = config.schedules?.['analysis-recovery'];
+  assert.equal(schedule?.function, 'api/analyze/recover');
+  assert.equal(schedule?.path, undefined, 'a path target would expose the handler publicly');
+  assert.deepEqual(config.functions?.['app/api/analyze/recover/route.ts']?.experimentalTriggers, [{ type: 'schedule/v1beta' }]);
+  assert.match(read('app/api/analyze/recover/route.ts'), /handleSchedule\(/);
+});

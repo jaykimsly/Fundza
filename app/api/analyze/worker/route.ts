@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { claimableFilter, processAnalysisJob } from '@/lib/report-analysis-worker';
-import { getSupabaseAdmin } from '@/lib/supabase-admin';
+import { processAnalysisJob, processClaimableJobs } from '@/lib/report-analysis-worker';
 
 export const runtime = 'nodejs';
 export const maxDuration = 300;
@@ -18,17 +17,12 @@ async function handle(request: NextRequest) {
     return NextResponse.json({ success: true, processed: jobId });
   }
 
-  const supabase = getSupabaseAdmin();
-  const { data: jobs, error } = await supabase
-    .from('analysis_jobs')
-    .select('id')
-    .or(claimableFilter())
-    .order('created_at', { ascending: true })
-    .limit(5);
-
-  if (error) return NextResponse.json({ success: false, error: 'JOB_RECOVERY_QUERY_FAILED' }, { status: 500 });
-  for (const job of jobs || []) await processAnalysisJob(job.id);
-  return NextResponse.json({ success: true, processed: (jobs || []).map(j => j.id) });
+  try {
+    return NextResponse.json({ success: true, processed: await processClaimableJobs() });
+  } catch (error) {
+    if ((error as { code?: string }).code !== 'JOB_RECOVERY_QUERY_FAILED') throw error;
+    return NextResponse.json({ success: false, error: 'JOB_RECOVERY_QUERY_FAILED' }, { status: 500 });
+  }
 }
 
 export const POST = handle;

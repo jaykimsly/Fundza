@@ -246,7 +246,7 @@ Design decisions:
 ## 8. Platform
 
 - **Stack:** Next.js 16 (App Router) on Vercel, Supabase (Postgres, Auth, Storage, RLS), Gemini through `lib/ai.ts`. No provider change.
-- **Background work:** Supabase Cron (`pg_cron` + `pg_net`) calls `/api/analyze/worker` and future `/api/evidence/worker` and `/api/content/worker` routes every minute with the worker secret. The `after()` call is kept for low latency on the happy path.
+- **Background work:** A Vercel Schedule (`analysis-recovery` in `vercel.json`) runs the private function `app/api/analyze/recover` every 15 minutes, the shortest cadence on the Hobby plan, and picks up analyses whose `after()` run never finished. Future evidence and content workers follow the same pattern. `/api/analyze/worker` stays for manual runs with the worker secret. The `after()` call is kept for low latency on the happy path.
 - **Admin console:** `/admin` for the content review queue, source registry and calendar data. Access needs an `admin` role claim and an RLS check. Shared-secret headers are for machines only.
 - **Security baseline:**
   - Every table has RLS.
