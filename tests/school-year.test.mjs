@@ -222,3 +222,14 @@ test('year boundary: 12 Jan 2027 is still holidays, 13 Jan 2027 is a normal teac
   assert.equal(calendarStatus(11, day('2027-01-13')), null);
   assert.equal(calendarStatus(11, day('2026-12-09'))?.kind, 'exams_done', 'closing day');
 });
+
+test('unverified calendar data is labelled provisional', async () => {
+  const { calendarStatus: status, PUBLIC_HOLIDAYS: holidays } = await import('../lib/school-calendar.ts');
+  const row = holidays.find((h) => h.date === '2027-08-09');
+  row.verified = false;
+  try {
+    assert.equal(status(10, day('2027-08-09'))?.label, "National Women's Day · public holiday (provisional)");
+  } finally {
+    row.verified = true;
+  }
+});

@@ -296,6 +296,12 @@ export type CalendarStatus = {
  * matric stages (matricStage) take priority over this and are applied by the caller.
  */
 export function calendarStatus(grade: number | null | undefined, today = new Date()): CalendarStatus | null {
+  const status = rawCalendarStatus(grade, today);
+  // Dates not yet checked against a gazette are shown as provisional (decision 0039).
+  return status && !status.verified ? { ...status, label: `${status.label} (provisional)`, sentence: `${status.sentence} (provisional)` } : status;
+}
+
+function rawCalendarStatus(grade: number | null | undefined, today: Date): CalendarStatus | null {
   const h = holidayOn(today);
   if (h?.kind === 'public') {
     const label = `${h.name}${h.observed ? ' (observed)' : ''} · public holiday`;
