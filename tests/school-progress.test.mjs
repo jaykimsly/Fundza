@@ -373,5 +373,12 @@ test('"Year-end exams done" is provisional when the year-end exam window is unve
   const { calendarStatus } = await import('../lib/school-calendar.ts');
   // 2026: the year is verified, the Grades 10-11 window (2-27 Nov) is not; the NSC window is.
   assert.equal(calendarStatus(11, new Date('2026-11-28T10:00:00+02:00'))?.label, 'Year-end exams done · school closes 9 Dec (provisional)');
-  assert.equal(calendarStatus(12, new Date('2026-11-28T10:00:00+02:00'))?.label, 'Year-end exams done · school closes 9 Dec');
+});
+
+test('a Grade 12 never sees "Year-end exams done": writers get the matric stage, late joiners did not write (B14)', async () => {
+  const { calendarStatus, matricStage } = await import('../lib/school-calendar.ts');
+  const today = new Date('2026-12-03T10:00:00+02:00');
+  assert.equal(calendarStatus(12, today), null);
+  assert.equal(matricStage(12, { today, joinedAt: '2026-11-30T08:00:00Z' }), null, 'joined after the last paper');
+  assert.equal(matricStage(12, { today, joinedAt: '2026-08-17T08:00:00Z' })?.stage, 'results_pending', 'wrote it');
 });

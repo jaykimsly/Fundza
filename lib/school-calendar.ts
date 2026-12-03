@@ -425,7 +425,10 @@ export type CalendarStatus = {
 /**
  * What a day is when it is not a normal teaching day for the grade, or null to show the term and
  * week. Order: public holiday, special school holiday, term break, year-end exams done. Grade 12
- * matric stages (matricStage) take priority over this and are applied by the caller.
+ * matric stages (matricStage) take priority over this and are applied by the caller. A Grade 12 who
+ * wrote the NSC always gets a matric stage after their papers, so "Year-end exams done" is never
+ * shown to Grade 12: the only ones left are learners who did not write it (an account made after the
+ * last paper, or next year's Grade 12), and they are treated as next year's matrics (B14).
  */
 export function calendarStatus(grade: number | null | undefined, today = new Date()): CalendarStatus | null {
   const status = rawCalendarStatus(grade, today);
@@ -451,7 +454,7 @@ function rawCalendarStatus(grade: number | null | undefined, today: Date): Calen
     };
   }
   const year = schoolYear(today);
-  const exams = finishedYearEndWindow(grade, today, YEAR_END_WINDOWS);
+  const exams = grade === 12 ? null : finishedYearEndWindow(grade, today, YEAR_END_WINDOWS);
   if (year && exams && startOfDay(today).getTime() <= toDate(year.learners_end).getTime()) {
     return {
       kind: 'exams_done',
