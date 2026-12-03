@@ -4,8 +4,9 @@ import { chainProviderNames, configuredChainProviders, runOnFreeChain } from '@/
 const gatewayApiKey = process.env.AI_GATEWAY_API_KEY || '';
 const geminiApiKey = process.env.GEMINI_API_KEY || '';
 
-export const AI_MODEL = process.env.AI_MODEL || 'minimax/minimax-m3-free';
-export const AI_FALLBACK_MODEL = process.env.AI_FALLBACK_MODEL || 'poolside/laguna-s-2.1-free';
+// AI_MODEL and AI_FALLBACK_MODEL are the older names, still read when the AI_GATEWAY_* ones are unset.
+export const AI_MODEL = process.env.AI_GATEWAY_MODEL || process.env.AI_MODEL || 'minimax/minimax-m3-free';
+export const AI_FALLBACK_MODEL = process.env.AI_GATEWAY_FALLBACK_MODEL || process.env.AI_FALLBACK_MODEL || 'poolside/laguna-s-2.1-free';
 export const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
 export const GEMINI_FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.7-flash';
 export const GEMINI_EMBEDDING_MODEL = process.env.GEMINI_EMBEDDING_MODEL || 'gemini-embedding-001';
