@@ -103,12 +103,17 @@ export type MatricStage = {
 
 /**
  * Where a Grade 12 who wrote the NSC stands between finishing their papers and the end of re-marks.
- * Learners have no academic year, so an account created after the last paper is taken to belong to
- * next year's matrics. `papersDone` lets a learner whose own last paper was earlier switch sooner.
+ * An account created after the last paper is taken to belong to next year's matrics. When the
+ * learner's enrolments are known, only one enrolled in Grade 12 in the exam year wrote it, so a
+ * Grade 11 who moves up in January does not get last year's results. Without them (null, e.g.
+ * before migration 20261203130000) the sign-up date alone decides. `papersDone` lets a learner whose
+ * own last paper was earlier switch sooner.
  */
 export function matricStage(
   grade: number | null | undefined,
-  { today = new Date(), joinedAt, papersDone = false }: { today?: Date; joinedAt?: string | null; papersDone?: boolean } = {},
+  { today = new Date(), joinedAt, papersDone = false, enrolments = null }: {
+    today?: Date; joinedAt?: string | null; papersDone?: boolean; enrolments?: Array<{ academic_year: number; grade: number }> | null;
+  } = {},
 ): MatricStage | null {
   if (grade !== 12) return null;
   const t = startOfDay(today).getTime();
@@ -116,6 +121,7 @@ export function matricStage(
   if (!nsc) return null;
   const lastPaper = toDate(nsc.lastPaper).getTime();
   if (joinedAt && new Date(joinedAt).getTime() >= lastPaper + DAY) return null;
+  if (enrolments && !enrolments.some((e) => e.academic_year === nsc.examYear && e.grade === 12)) return null;
   if (!papersDone && t <= lastPaper) return null;
   const released = toDate(nsc.released).getTime();
   return {
@@ -314,6 +320,29 @@ export function nextBreak(today = new Date()): SchoolHoliday | null {
   return SCHOOL_HOLIDAYS
     .filter((h) => h.kind === 'term_break' && toDate(h.start_date).getTime() > t)
     .sort((a, b) => a.start_date.localeCompare(b.start_date))[0] ?? null;
+}
+
+/**
+ * The school year a sign-up belongs to: the current one, or the first seeded year when the day is
+ * before it (same fallback as public.school_year_of).
+ */
+export function signUpSchoolYear(today = new Date()): AcademicYear | null {
+  const t = startOfDay(today).getTime();
+  return schoolYear(today) ?? [...ACADEMIC_YEARS].sort((a, b) => a.year - b.year).find((y) => toDate(y.learners_start).getTime() > t) ?? null;
+}
+
+/**
+ * From the start of the current year's Term 4 until the next year starts, a grade given at sign-up or
+ * in the profile may be the grade the learner is finishing or the one they start next year, so they
+ * are asked which. Null when there is no choice. public.confirm_enrolment allows the same window.
+ */
+export function gradeYearChoice(today = new Date()): { current: AcademicYear; next: AcademicYear } | null {
+  const current = schoolYear(today);
+  const next = current && ACADEMIC_YEARS.find((y) => y.year === current.year + 1);
+  if (!current || !next) return null;
+  const term4 = TERMS.find((x) => x.year === current.year && x.term === 4);
+  const from = term4 ? toDate(term4.start).getTime() : toDate(current.learners_end).getTime() + DAY;
+  return startOfDay(today).getTime() >= from ? { current, next } : null;
 }
 
 /** True on a weekday when learners are at school: inside the school year and not a holiday of any kind. */

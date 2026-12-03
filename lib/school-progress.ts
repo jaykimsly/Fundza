@@ -19,6 +19,9 @@ function yearOf(today: Date, years: AcademicYear[]): AcademicYear | null {
   return [...years].sort((a, b) => b.year - a.year).find((y) => toDate(y.learners_start).getTime() <= t) ?? null;
 }
 
+/** Fewest subjects a learner may confirm; confirm_enrolment() enforces the same number on the server. */
+export const MIN_SUBJECTS = 6;
+
 export type Enrolment = { academic_year: number; grade: number; passed: boolean | null; confirmed_at: string | null };
 
 export type RolloverPrompt = {
@@ -69,6 +72,20 @@ export function rolloverPrompt({
   return pending
     ? { year: year.year, fromGrade, step: 'subjects', toGrade: pending.grade, passed: pending.passed, verified: year.verified }
     : { year: year.year, fromGrade, step: 'ask', toGrade: null, passed: null, verified: year.verified };
+}
+
+/**
+ * What to tell the learner when a rollover save fails. The database's own message is never shown: the
+ * known refusals from answer_rollover() and confirm_enrolment() get a plain explanation, anything else
+ * (network, server) a generic "try again". Callers log the raw error.
+ */
+export function rolloverErrorMessage(error: { message?: string | null } | null | undefined, step: 'ask' | 'subjects', toGrade?: number | null): string {
+  const message = error?.message ?? '';
+  if (/current (or next )?school year|next school year/i.test(message)) return 'The school year changed while this was open. Reload the page and try again.';
+  if (/already confirmed/i.test(message)) return 'Your grade for this year is already saved. Reload the page to see it.';
+  if (/at least \d+ subjects/i.test(message)) return `Choose at least ${MIN_SUBJECTS} subjects.`;
+  if (/not offered in grade/i.test(message)) return `One of these subjects isn't offered in Grade ${toGrade ?? 'this grade'}. Untick it and try again.`;
+  return step === 'ask' ? 'We could not save your answer. Try again.' : 'We could not save your subjects. Try again.';
 }
 
 /** Subject names without grade labels, case, punctuation or "HL"/"FAL" abbreviations, for matching across grades. */
@@ -156,7 +173,13 @@ export function reportPrompt({
   if (!year) return null;
   const t = startOfDay(today).getTime();
   const closing = toDate(year.learners_end).getTime();
-  const gradeIn = (y: number) => enrolments.find((e) => e.academic_year === y)?.grade;
+  // A learner who signed up for next year's grade (no row for this year) was one grade below it.
+  const gradeIn = (y: number) => {
+    const row = enrolments.find((e) => e.academic_year === y);
+    if (row) return row.grade;
+    const next = enrolments.find((e) => e.academic_year === y + 1 && e.confirmed_at);
+    return next ? (next.passed === false ? next.grade : next.grade - 1) : undefined;
+  };
 
   let ask: { academicYear: number; term: 3 | 4; grade: number | null | undefined; closingDay: string; verified: boolean } | null = null;
   const term4 = terms.find((x) => x.year === year.year && x.term === 4);
@@ -226,6 +249,18 @@ export function reportShowsPass(subjects: Array<{ name: string; percentage: numb
   if (!home.some((s) => s.percentage >= 40)) return false;
   const sorted = [...marks].sort((a, b) => b.percentage - a.percentage);
   return sorted.filter((s) => s.percentage >= 40).length >= 3 && sorted.filter((s) => s.percentage >= 30).length >= 6;
+}
+
+/**
+ * The learner's grade in a school year: that year's enrolment, else null when they are only enrolled
+ * for a later year (signed up for next year's grade, so nothing to finish this year), else the current
+ * grade. Null enrolments (before the migration) mean the current grade.
+ */
+export function gradeInSchoolYear(enrolments: Array<Pick<Enrolment, 'academic_year' | 'grade'>> | null, year: number | null | undefined, currentGrade: number | null | undefined): number | null {
+  if (!enrolments || year == null) return currentGrade ?? null;
+  const row = enrolments.find((e) => e.academic_year === year);
+  if (row) return row.grade;
+  return enrolments.some((e) => e.academic_year > year) ? null : currentGrade ?? null;
 }
 
 /**

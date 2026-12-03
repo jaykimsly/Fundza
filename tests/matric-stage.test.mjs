@@ -31,3 +31,22 @@ test('Grades 10 and 11, and next year\'s matrics, never get the stage', () => {
   assert.equal(matricStage(10, { today: day('2026-12-03'), joinedAt: wroteNsc }), null);
   assert.equal(matricStage(12, { today: day('2026-12-03'), joinedAt: '2026-12-02T10:00:00Z' }), null);
 });
+
+test('with enrolments, only a learner in Grade 12 in the exam year gets the stage', () => {
+  const wrote = [{ academic_year: 2025, grade: 11 }, { academic_year: 2026, grade: 12 }];
+  assert.equal(matricStage(12, { today: day('2026-12-03'), joinedAt: wroteNsc, enrolments: wrote })?.stage, 'results_pending');
+  assert.equal(matricStage(12, { today: day('2027-01-20'), joinedAt: wroteNsc, enrolments: wrote })?.stage, 'results_out');
+  // Repeating matric: wrote in 2026, back in Grade 12 for 2027.
+  assert.equal(matricStage(12, { today: day('2027-01-20'), joinedAt: wroteNsc, enrolments: [...wrote, { academic_year: 2027, grade: 12 }] })?.stage, 'results_out');
+});
+
+test('a Grade 11 who moves up to Grade 12 in January does not get last year\'s results', () => {
+  const movedUp = [{ academic_year: 2026, grade: 11 }, { academic_year: 2027, grade: 12 }];
+  assert.equal(matricStage(12, { today: day('2027-01-13'), joinedAt: wroteNsc, enrolments: movedUp }), null);
+  assert.equal(matricStage(12, { today: day('2027-01-25'), joinedAt: wroteNsc, enrolments: movedUp }), null);
+});
+
+test('without enrolments (null) the sign-up date alone decides, as before the migration', () => {
+  assert.equal(matricStage(12, { today: day('2027-01-20'), joinedAt: wroteNsc, enrolments: null })?.stage, 'results_out');
+  assert.equal(matricStage(12, { today: day('2027-01-20'), joinedAt: '2026-12-02T10:00:00Z', enrolments: [{ academic_year: 2026, grade: 12 }] }), null);
+});
