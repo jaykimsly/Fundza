@@ -2,7 +2,7 @@
 
 Every persona of `docs/testing/learner-journey-scenarios.md` (P1–P3, E1–E10) was replayed day by day from
 1 Dec 2023 to 25 Jan 2027 through the app's own code, and the catalogue's 145 test cases were run against it.
-Report only: no app code was changed.
+Report only: no app code was changed in that run. The fixes that followed are in "Fix round" below.
 
 - **Code under test:** `test/learner-journey` at `4ebe884`. That is step 1 (`c398849`), the catalogue (`7568802`)
   and PR #32 (`feat/school-year-calendar`) up to `eb40490`. While this run was in progress, PR #32 gained the
@@ -127,6 +127,63 @@ behaviour comes from.
 | B14 late-joining matric half this year, half next | **Confirmed** | TC-045 |
 | B15 a skipped year is lost | **Confirmed** | TC-079 |
 | B16 smaller items | **Partly confirmed:** "Change answer" not saved (TC-080) and uploader defaults to Term 4 (TC-118). **Fixed:** the Term 4 alert now has the provisional note (TC-124 passes). **By design:** an unfinished quiz earns 10 XP per correct answer and no completion bonus, as `lib/quest.ts` documents (TC-170 passes; the owner may still want it changed). **Not simulated:** AppShell's grade-less label while the grade loads. | |
+
+## Fix round (3 Dec 2026)
+
+The findings above were then fixed on `test/learner-journey`, test-first, one commit per bug, with decision
+0050 (accepted) implemented. Before starting, the latest `origin/feat/school-year-calendar` was merged
+(`605461f`, clean): it brought PR #32's own fixes for B3 (`09d8b8e`), B4 (`3a05784`) and B6 (`e10c0a7`), so
+the harness was updated to follow that code rather than fixing them again. Decision 0049 (festive plan and a
+failing Term 4 report) is only proposed, so TC-149 stays todo Q3.
+
+| Bug | Commit | Case now passing | What changed |
+|---|---|---|---|
+| B3, B4, B6 (PR #32) | `b1a4d22` | TC-176, TC-179, TC-180, TC-154 | Harness only: attempts read through `loadAllAttempts` (the fake caps each request at `max_rows` 1000 and supports `range`), Progress evaluated from its own source, festive card rendered from `FestiveCard`. B3 is paged reads, not an aggregate query: that is PR #32's choice. |
+| B8, B17 | `94bbe88` | X-B8, X-B17 (each in a UTC and an SAST process) | `lib/sa-date.ts` (`saDay`, `saMidnight`): every "today" in the calendar, school-progress, exam-dates, alerts, report-prompt, festive-plan and quest helpers, the rewrites route and the exam schedule is the Africa/Johannesburg day. |
+| B7 | `b314edf` | TC-044 | `ownPapersDone` in `lib/exam-dates.ts`, used by the home page and AppShell (which reads `/api/exam-dates` for a Grade 12 in Term 4). |
+| B9 | `ba87fa4` | TC-183 | `lib/use-today.ts:useToday` refreshes at the next SA midnight and when the tab is shown again; home and Progress use it. |
+| B10 | `7d6d289` | TC-018 | "Year-end exams done" takes the exam window's `verified` flag (and the year's). |
+| B11 | `1b18a2d` | TC-131 | `closeStaleReportAlerts` closes every unread report alert except the current prompt's, and nothing while the prompt is off. |
+| B14 | `9353f78` | TC-045 | `calendarStatus` never says "Year-end exams done" to Grade 12: writers get the matric stage, so only non-writers saw it. |
+| B18 | `b4f65e5` | TC-075 | New migration `20261203150000`: the backfill year is the school year of the latest sign-up, quiz or report upload (capped at today's). `20261203130000` is not edited. |
+| B16 (uploader) | `01a3f8e` | TC-118 | `defaultUploadTerm`: Term 3 during Term 4 until closing day. |
+| B16 (change answer) | `fd569da` | TC-080 | New migration `20261203160000`: `withdraw_rollover_answer(p_year)`, a checked RPC; the dialog calls it. |
+| B15 | `be21d6c` | TC-079 | New migration `20261203170000`: `answer_missed_year()`. Each missed year is asked first, oldest first, and saved confirmed with no subjects; then this year as before. |
+| 0050 weekly figure | `d996a97` | TC-181 (was todo Q10) | `weekPractice`: this Monday-to-Sunday week (SAST), days of 7, questions and accuracy, on Progress. |
+| 0050 matric done | `75647f6` | TC-053 (was todo Q8), TC-043 updated | `matricStage` stage `matric_done` after `remarkClose` for a learner who wrote that NSC: app bar "Matric 2026 done", results summary (`nscSummary`) and next steps (supplementary exams, tertiary applications), no Grade 12 missions. |
+
+### Totals before and after
+
+| | Report above (`4ebe884`) | After the merge, before fixes | After the fix round |
+|---|---|---|---|
+| Catalogue cases | 145 | 145 | 145 |
+| Passed | 128 | 127 | **143** |
+| Failed | 13 | 11 | **0** |
+| Todo | 4 | 4 | **2** (TC-078 Q1, TC-149 Q3) |
+| Errors | 0 | 3 (harness out of date) | 0 |
+| Extra checks (X-B8, X-B17) | 2 failed | 2 failed | **2 passed** |
+| `npm test` | 124 passed | 124 passed | **136 passed** |
+
+TC-078 (Q1) stays todo: decision 0047 now asks at setup which year the grade is for, and E9 answers "2026", so
+the observed question is the expected one; the case was left for the owner to close.
+
+### Choices beyond the decisions (for the decision log)
+
+- **B8/B17 timezone rule:** "today" is always the South African day (`lib/sa-date.ts`), on the server and in
+  the browser, whatever the process timezone. `saMidnight` is correct in process zones UTC-12 to UTC+2.
+  `tsconfig.json` gains `allowImportingTsExtensions` so lib files can import it and still load in `node --test`.
+- **B15:** missed years are asked about one by one, oldest first ("In 2026, did you pass to Grade 11?"),
+  through a new checked RPC `answer_missed_year` (0045 is kept: `answer_rollover` still only takes the current
+  year). A missed year is confirmed with no subjects; reaching Grade 12 in a missed year ends the rollover.
+- **B16:** `withdraw_rollover_answer` is a new checked RPC (only the learner's own unconfirmed rollover row for
+  the current year).
+- **B18:** a new migration rather than editing `20261203130000`; the year is the school year of the learner's
+  latest sign-up, quiz or report upload, never later than today's. If it is applied after 13 Jan 2027, a
+  learner who practised in January before rolling over would get the new year with last year's grade.
+- **B10:** the label is provisional if either the exam window or the academic year is unverified.
+- **B14:** no Grade 12 ever gets "Year-end exams done".
+- **0050 matric done:** "below the pass mark" is Home Language under 40% or another examined subject under 30%
+  (Life Orientation excluded); the stage lasts until the learner is enrolled in Grade 12 again.
 
 ## Todo cases by owner question
 
