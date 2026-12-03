@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabase';
-import { collectPages, currentStreak, dayKey, levelFromXp, practiceDays, xpFromAttempts, type QuizAttempt } from '@/lib/quest';
+import { collectPages, currentStreak, levelFromXp, practiceDays, xpFromAttempts, type QuizAttempt } from '@/lib/quest';
+import { saDay } from '@/lib/sa-date';
 
 export type QuestStats = {
   attempts: QuizAttempt[];
@@ -20,7 +21,7 @@ export function questStatsFrom(attempts: QuizAttempt[], today = new Date()): Que
     xp,
     level: levelFromXp(xp),
     streak: currentStreak(days, today),
-    questionsToday: attempts.filter((a) => a.completed_at && dayKey(new Date(a.completed_at)) === dayKey(today)).reduce((sum, a) => sum + Number(a.total_questions || 0), 0),
+    questionsToday: attempts.filter((a) => a.completed_at && saDay(a.completed_at) === saDay(today)).reduce((sum, a) => sum + Number(a.total_questions || 0), 0),
     quizzesCompleted: attempts.filter((a) => a.completed_at).length,
   };
 }

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { calendarFacts, currentTerm, gradeTermPhase, type CalendarFacts } from '@/lib/school-calendar';
+import { saDay, saMidnight } from '@/lib/sa-date';
 
 export type ExamWindow = {
   id: string;
@@ -43,7 +44,7 @@ export type ExamDates = {
 } & CalendarFacts;
 
 const DAY = 86_400_000;
-const today0 = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+const today0 = (d: Date) => saMidnight(d).getTime();
 const toTime = (iso: string) => new Date(`${iso}T00:00:00`).getTime();
 
 /** Does a scoped row apply to this learner's province/district? National rows apply to everyone. */
@@ -80,7 +81,7 @@ export async function getExamDates(
 ): Promise<ExamDates> {
   const today = opts.today ?? new Date();
   const t = today0(today);
-  const fromIso = new Date(t).toISOString().slice(0, 10);
+  const fromIso = saDay(today);
 
   const [{ data: windowRows, error: wErr }, { data: paperRows, error: pErr }] = await Promise.all([
     supabase.from('assessment_windows').select('id, name, short_name, kind, grades, start_date, end_date, scope, province, district, source, verified').gte('end_date', fromIso).order('start_date'),

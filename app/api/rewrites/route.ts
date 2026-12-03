@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseServer } from '@/lib/supabase-server';
 import { learnerContext } from '@/lib/exam-dates';
+import { saDay } from '@/lib/sa-date';
 
 export const runtime = 'nodejs';
 const REASONS = new Set(['failed', 'improve_mark', 'missed']);
@@ -10,7 +11,7 @@ export async function GET() {
   const supabase = await getSupabaseServer();
   const learner = await learnerContext(supabase);
   if (!learner) return NextResponse.json({ error: 'Sign in to manage rewrites.' }, { status: 401 });
-  const today = new Date().toISOString().slice(0, 10);
+  const today = saDay();
   const [{ data: rewrites }, { data: windows }] = await Promise.all([
     supabase.from('learner_rewrites').select('id, subject_id, window_id, reason, status, subjects_catalog(name), assessment_windows(name, start_date, end_date)').eq('student_id', learner.studentId).order('created_at'),
     supabase.from('assessment_windows').select('id, name, start_date, end_date, verified').eq('kind', 'supplementary').gte('end_date', today).order('start_date'),
@@ -30,7 +31,7 @@ export async function POST(request: NextRequest) {
 
   let windowId = typeof body.windowId === 'string' ? body.windowId : '';
   if (!windowId) {
-    const { data: next } = await supabase.from('assessment_windows').select('id').eq('kind', 'supplementary').gte('end_date', new Date().toISOString().slice(0, 10)).order('start_date').limit(1).maybeSingle();
+    const { data: next } = await supabase.from('assessment_windows').select('id').eq('kind', 'supplementary').gte('end_date', saDay()).order('start_date').limit(1).maybeSingle();
     windowId = next?.id || '';
   }
   if (!windowId) return NextResponse.json({ error: 'No rewrite exam session is scheduled yet.' }, { status: 409 });

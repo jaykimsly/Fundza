@@ -3,14 +3,15 @@
  * subject review, the Term 3 / Term 4 report prompt and the festive "Get ready for Grade N+1" plan.
  *
  * Everything here is pure: callers pass the calendar mirrors from lib/school-calendar.ts (or live
- * rows) and the learner's rows, so tests run it with fixed dates. Only type imports, so node --test
- * can load this file directly.
+ * rows) and the learner's rows, so tests run it with fixed dates. Days are South African days
+ * (lib/sa-date.ts). Only type imports besides that, so node --test can load this file directly.
  */
 import type { AcademicYear, PublicHoliday, SchoolHoliday, Term } from './school-calendar';
+import { saDay, saMidnight } from './sa-date.ts';
 
 const DAY = 86_400_000;
 const toDate = (iso: string) => new Date(`${iso}T00:00:00`);
-const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const startOfDay = (d: Date) => saMidnight(d);
 const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 /** The latest school year that has started for learners (the year-end holidays belong to the year just ended). */
@@ -64,7 +65,7 @@ export function rolloverPrompt({
   if (latest && latest.academic_year >= year.year) return null;
   if (!latest) {
     // No history: someone who joined this school year set their grade for this year at sign-up.
-    if (!joinedAt || new Date(joinedAt).getTime() >= toDate(year.learners_start).getTime()) return null;
+    if (!joinedAt || saDay(joinedAt) >= year.learners_start) return null;
   }
   const fromGrade = latest?.grade ?? currentGrade ?? null;
   if (fromGrade !== 10 && fromGrade !== 11) return null;
@@ -200,7 +201,7 @@ export function reportPrompt({
   if (!ask || (ask.grade !== 10 && ask.grade !== 11)) return null;
 
   const uploaded = uploads.some((u) => {
-    const y = u.academic_year ?? (u.created_at ? new Date(u.created_at).getFullYear() : null);
+    const y = u.academic_year ?? (u.created_at ? Number(saDay(u.created_at).slice(0, 4)) : null);
     return y === ask.academicYear && termOf(u.term) === ask.term;
   });
   if (uploaded) return null;
@@ -230,7 +231,7 @@ export function snoozeUntil(now = new Date()) {
  */
 export function reportAcademicYear(term: string | null | undefined, today: Date, years: AcademicYear[], terms: Term[]) {
   const year = yearOf(today, years);
-  const calendarYear = today.getFullYear();
+  const calendarYear = Number(saDay(today).slice(0, 4));
   if (!year) return calendarYear;
   if (!isTerm4Label(term)) return year.year;
   const term1 = terms.find((x) => x.year === year.year && x.term === 1);

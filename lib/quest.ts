@@ -1,8 +1,9 @@
 /**
  * Motivation layer: XP, levels and streaks derived only from real practice records
  * (`quiz_attempts`). Nothing here is stored; it is recalculated from history, so it
- * can never drift from what the learner actually did.
+ * can never drift from what the learner actually did. Days are South African days (lib/sa-date.ts).
  */
+import { saDay, saMidnight } from './sa-date.ts';
 
 export type QuizAttempt = { score: number | null; total_questions: number | null; completed_at: string | null };
 
@@ -24,14 +25,14 @@ export function levelFromXp(xp: number) {
 
 const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-/** Set of local-date keys (YYYY-MM-DD) on which the learner completed practice. */
+/** Set of South African day keys (YYYY-MM-DD) on which the learner completed practice. */
 export function practiceDays(attempts: QuizAttempt[]) {
-  return new Set(attempts.filter((a) => a.completed_at).map((a) => dayKey(new Date(a.completed_at as string))));
+  return new Set(attempts.filter((a) => a.completed_at).map((a) => saDay(a.completed_at as string)));
 }
 
 /** Consecutive days with practice, ending today (or yesterday, so a streak survives until tonight). */
 export function currentStreak(days: Set<string>, today = new Date()) {
-  const cursor = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const cursor = saMidnight(today);
   if (!days.has(dayKey(cursor))) cursor.setDate(cursor.getDate() - 1);
   let streak = 0;
   while (days.has(dayKey(cursor))) { streak += 1; cursor.setDate(cursor.getDate() - 1); }
@@ -39,12 +40,12 @@ export function currentStreak(days: Set<string>, today = new Date()) {
 }
 
 export function practisedToday(days: Set<string>, today = new Date()) {
-  return days.has(dayKey(today));
+  return days.has(saDay(today));
 }
 
 /** Monday of the week a day falls in (weeks run Monday to Sunday, like the Progress calendar). */
 export function weekStart(today = new Date()) {
-  const d = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const d = saMidnight(today);
   d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
   return d;
 }
@@ -52,8 +53,9 @@ export function weekStart(today = new Date()) {
 /** Days practised in the week of `today`, Monday up to and including today. */
 export function practiceDaysThisWeek(days: Set<string>, today = new Date()) {
   const cursor = weekStart(today);
+  const end = saMidnight(today);
   let count = 0;
-  for (let i = 0; i < 7 && cursor <= today; i++, cursor.setDate(cursor.getDate() + 1)) if (days.has(dayKey(cursor))) count += 1;
+  for (let i = 0; i < 7 && cursor <= end; i++, cursor.setDate(cursor.getDate() + 1)) if (days.has(dayKey(cursor))) count += 1;
   return count;
 }
 
@@ -66,10 +68,10 @@ export function practiceDaysLastWeek(days: Set<string>, today = new Date()) {
 
 /** Practice days and completed quizzes in the month of `today`. */
 export function monthPractice(attempts: QuizAttempt[], days: Set<string>, today = new Date()) {
-  const prefix = dayKey(today).slice(0, 8);
+  const prefix = saDay(today).slice(0, 8);
   return {
     days: [...days].filter((k) => k.startsWith(prefix)).length,
-    quizzes: attempts.filter((a) => a.completed_at && dayKey(new Date(a.completed_at)).startsWith(prefix)).length,
+    quizzes: attempts.filter((a) => a.completed_at && saDay(a.completed_at).startsWith(prefix)).length,
   };
 }
 
@@ -78,8 +80,9 @@ export function monthPractice(attempts: QuizAttempt[], days: Set<string>, today 
  * Sunday on or after the last day, so 4 to 6 whole weeks and no day of the month is left out.
  */
 export function monthGrid(today = new Date()) {
-  const first = new Date(today.getFullYear(), today.getMonth(), 1);
-  const last = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+  const day = saMidnight(today);
+  const first = new Date(day.getFullYear(), day.getMonth(), 1);
+  const last = new Date(day.getFullYear(), day.getMonth() + 1, 0);
   const start = weekStart(first);
   const cells = Math.ceil(((first.getDay() + 6) % 7 + last.getDate()) / 7) * 7;
   return Array.from({ length: cells }, (_, i) => { const d = new Date(start); d.setDate(start.getDate() + i); return d; });

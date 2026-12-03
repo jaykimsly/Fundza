@@ -18,7 +18,10 @@
  * - 2026 calendar: DBE 2026 Calendar for Public Schools, Government Gazette 52177 (Notice 5901).
  * - 2027 calendar: DBE "Published 2027 School Calendar", Government Gazette 52178 (Notice 5902).
  * - Public holidays: Public Holidays Act 36 of 1994 (a Sunday holiday moves to the Monday).
+ *
+ * Every `today` is read as its South African day (lib/sa-date.ts), whatever the process timezone.
  */
+import { saDay, saMidnight } from './sa-date.ts';
 
 export type Term = { year: number; term: 1 | 2 | 3 | 4; start: string; end: string };
 export const TERMS: Term[] = [
@@ -47,7 +50,7 @@ export const TERMS: Term[] = [
 
 const DAY = 86_400_000;
 const toDate = (iso: string) => new Date(`${iso}T00:00:00`);
-const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const startOfDay = (d: Date) => saMidnight(d);
 
 export type TermPhase = 'teaching' | 'teaching_and_trials' | 'final_exams' | 'year_end_exams';
 
@@ -120,7 +123,7 @@ export function matricStage(
   const nsc = NSC_RESULTS.find((r) => t <= toDate(r.remarkClose).getTime());
   if (!nsc) return null;
   const lastPaper = toDate(nsc.lastPaper).getTime();
-  if (joinedAt && new Date(joinedAt).getTime() >= lastPaper + DAY) return null;
+  if (joinedAt && saDay(joinedAt) > nsc.lastPaper) return null;
   if (enrolments && !enrolments.some((e) => e.academic_year === nsc.examYear && e.grade === 12)) return null;
   if (!papersDone && t <= lastPaper) return null;
   const released = toDate(nsc.released).getTime();
@@ -300,7 +303,7 @@ export type HolidayOn =
  * special school holiday, then a term break.
  */
 export function holidayOn(today = new Date()): HolidayOn | null {
-  const day = isoDay(today);
+  const day = saDay(today);
   const pub = PUBLIC_HOLIDAYS.find((h) => h.date === day || h.observed_date === day);
   if (pub) return { kind: 'public', name: pub.name, date: pub.date, observed: pub.date !== day, verified: pub.verified };
   const t = startOfDay(today).getTime();
