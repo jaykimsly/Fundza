@@ -4,11 +4,12 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { apsFromMarks } from '@/lib/student-data';
-import { schoolYear } from '@/lib/school-calendar';
+import { gradeYearChoice, signUpSchoolYear } from '@/lib/school-calendar';
 import { MIN_SUBJECTS } from '@/lib/school-progress';
 import { isMissingSchema } from '@/lib/schema-guard';
 import type { School, Grade, SubjectCatalog } from '@/types';
 import AppLoader from '@/components/AppLoader';
+import GradeYearField, { type GradeYear } from '@/components/GradeYearField';
 import { Button, Card, FormError, SelectField, TextField } from '@/components/ui';
 
 const PROVINCES = ['Eastern Cape', 'Free State', 'Gauteng', 'KwaZulu-Natal', 'Limpopo', 'Mpumalanga', 'North West', 'Northern Cape', 'Western Cape'];
@@ -30,6 +31,9 @@ export default function SetupPage() {
   const [formError, setFormError] = useState('');
   const [grades, setGrades] = useState<Grade[]>([]);
   const [selectedGrade, setSelectedGrade] = useState('');
+  // From Term 4 to the next school year: is the grade for the year ending or the next one?
+  const [yearChoice] = useState(() => gradeYearChoice());
+  const [gradeYear, setGradeYear] = useState<GradeYear>('');
   const [careerPathway, setCareerPathway] = useState('university');
   const [targetDegree, setTargetDegree] = useState('');
   const [targetUni, setTargetUni] = useState('');
@@ -93,6 +97,7 @@ export default function SetupPage() {
       return "Choose your school from the list, or tap \"My school isn't listed\".";
     }
     if (!selectedGrade) return 'Choose your grade.';
+    if (yearChoice && !gradeYear) return 'Choose which school year your grade is for.';
     return '';
   };
 
@@ -118,9 +123,10 @@ export default function SetupPage() {
       // Upsert so retrying after a partial failure never duplicates subjects.
       const { error: subjectErr } = await supabase.from('student_subjects').upsert(subjectsToInsert, { onConflict: 'student_id,subject_id' });
       if (subjectErr) throw subjectErr;
-      // This school year's enrolment (decision 0039). The profile is already saved, so a failure here
-      // only logs, and before migration 20261203130000 there is nothing to record.
-      const year = schoolYear()?.year;
+      // The enrolment for this school year, or for next year when the learner gave next year's grade
+      // (decision 0039). The profile is already saved, so a failure here only logs, and before
+      // migration 20261203130000 there is nothing to record.
+      const year = yearChoice && gradeYear === 'next' ? yearChoice.next.year : signUpSchoolYear()?.year;
       if (year && gradeNumber) {
         const { error: enrolError } = await supabase.rpc('confirm_enrolment', { p_year: year, p_grade: gradeNumber, p_passed: null, p_source: 'setup', p_subjects: subjectsToInsert.map(s => ({ subject_id: s.subject_id, current_percentage: s.current_percentage, target_percentage: s.target_percentage })) });
         if (enrolError && !isMissingSchema(enrolError)) console.error('Enrolment save failed', enrolError);
@@ -201,6 +207,8 @@ export default function SetupPage() {
                 {grades.map(g => <option key={g.id} value={g.id}>Grade {g.grade_number}</option>)}
               </SelectField>
             </div>
+
+            {yearChoice && <GradeYearField id="grade-year" choice={yearChoice} value={gradeYear} onChange={(value) => { setGradeYear(value); setFormError(''); }} />}
 
             <SelectField id="pathway" label="What are you aiming for?" required value={careerPathway} onChange={e => setCareerPathway(e.target.value)}>
               <option value="university">University (Bachelor&apos;s degree)</option>

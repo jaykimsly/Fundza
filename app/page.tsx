@@ -14,8 +14,8 @@ import { loadEnrolmentYears, type EnrolmentYear } from '@/lib/enrolment-history'
 import { FestiveCard } from '@/components/FestivePlan';
 import ReportBanner from '@/components/ReportBanner';
 import RolloverDialog from '@/components/RolloverDialog';
-import { SCHOOL_HOLIDAYS, calendarStatus, formatDay, formatShortDay, matricStage, yearEndExamsDone } from '@/lib/school-calendar';
-import { festiveBreak, type ReportPrompt } from '@/lib/school-progress';
+import { SCHOOL_HOLIDAYS, calendarStatus, formatDay, formatShortDay, matricStage, schoolYear, yearEndExamsDone } from '@/lib/school-calendar';
+import { festiveBreak, gradeInSchoolYear, type ReportPrompt } from '@/lib/school-progress';
 
 type StudentProfile = {
   id: string;
@@ -114,7 +114,9 @@ export default function Dashboard() {
   // Holidays and finished year-end exams are not a normal teaching week.
   const calendar = calendarStatus(grade, today);
   // Grades 10-11 after year-end exams or in the year-end break: the "Get ready for Grade N+1" plan.
-  const festive = festiveBreak({ grade, examsDone: yearEndExamsDone(grade, today), today, holidays: SCHOOL_HOLIDAYS });
+  // The grade being finished this school year: none for a learner who signed up for next year's grade.
+  const festiveGrade = gradeInSchoolYear(enrolments, schoolYear(today)?.year, grade);
+  const festive = festiveBreak({ grade: festiveGrade, examsDone: yearEndExamsDone(festiveGrade, today), today, holidays: SCHOOL_HOLIDAYS });
   const nextPaper = myPapers[0];
   const paperDate = (iso: string) => formatShortDay(iso, { weekday: true });
 
@@ -223,7 +225,7 @@ export default function Dashboard() {
       <div className="fd-home-grid">
         <div className="fd-home-main">
           {schoolYearReady && reportAsk && <ReportBanner initialPrompt={reportAsk} />}
-          {schoolYearReady && festive && grade && <FestiveCard grade={grade} breakEnd={festive.end_date} />}
+          {schoolYearReady && festive && festiveGrade && <FestiveCard grade={festiveGrade} breakEnd={festive.end_date} />}
           <section className="fd-mission" aria-labelledby="mission-title">
             <div className="fd-mission-top">
               <span className="fd-mission-tag"><AppIcon name="target" size={14} /> Today&apos;s mission</span>

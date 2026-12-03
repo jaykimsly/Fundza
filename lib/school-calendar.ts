@@ -259,6 +259,29 @@ export function nextBreak(today = new Date()): SchoolHoliday | null {
     .sort((a, b) => a.start_date.localeCompare(b.start_date))[0] ?? null;
 }
 
+/**
+ * The school year a sign-up belongs to: the current one, or the first seeded year when the day is
+ * before it (same fallback as public.school_year_of).
+ */
+export function signUpSchoolYear(today = new Date()): AcademicYear | null {
+  const t = startOfDay(today).getTime();
+  return schoolYear(today) ?? [...ACADEMIC_YEARS].sort((a, b) => a.year - b.year).find((y) => toDate(y.learners_start).getTime() > t) ?? null;
+}
+
+/**
+ * From the start of the current year's Term 4 until the next year starts, a grade given at sign-up or
+ * in the profile may be the grade the learner is finishing or the one they start next year, so they
+ * are asked which. Null when there is no choice. public.confirm_enrolment allows the same window.
+ */
+export function gradeYearChoice(today = new Date()): { current: AcademicYear; next: AcademicYear } | null {
+  const current = schoolYear(today);
+  const next = current && ACADEMIC_YEARS.find((y) => y.year === current.year + 1);
+  if (!current || !next) return null;
+  const term4 = TERMS.find((x) => x.year === current.year && x.term === 4);
+  const from = term4 ? toDate(term4.start).getTime() : toDate(current.learners_end).getTime() + DAY;
+  return startOfDay(today).getTime() >= from ? { current, next } : null;
+}
+
 /** True on a weekday when learners are at school: inside the school year and not a holiday of any kind. */
 export function isSchoolDay(today = new Date()): boolean {
   const year = schoolYear(today);

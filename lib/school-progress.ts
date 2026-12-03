@@ -81,7 +81,7 @@ export function rolloverPrompt({
  */
 export function rolloverErrorMessage(error: { message?: string | null } | null | undefined, step: 'ask' | 'subjects', toGrade?: number | null): string {
   const message = error?.message ?? '';
-  if (/current school year/i.test(message)) return 'The school year changed while this was open. Reload the page and try again.';
+  if (/current (or next )?school year|next school year/i.test(message)) return 'The school year changed while this was open. Reload the page and try again.';
   if (/already confirmed/i.test(message)) return 'Your grade for this year is already saved. Reload the page to see it.';
   if (/at least \d+ subjects/i.test(message)) return `Choose at least ${MIN_SUBJECTS} subjects.`;
   if (/not offered in grade/i.test(message)) return `One of these subjects isn't offered in Grade ${toGrade ?? 'this grade'}. Untick it and try again.`;
@@ -173,7 +173,13 @@ export function reportPrompt({
   if (!year) return null;
   const t = startOfDay(today).getTime();
   const closing = toDate(year.learners_end).getTime();
-  const gradeIn = (y: number) => enrolments.find((e) => e.academic_year === y)?.grade;
+  // A learner who signed up for next year's grade (no row for this year) was one grade below it.
+  const gradeIn = (y: number) => {
+    const row = enrolments.find((e) => e.academic_year === y);
+    if (row) return row.grade;
+    const next = enrolments.find((e) => e.academic_year === y + 1 && e.confirmed_at);
+    return next ? (next.passed === false ? next.grade : next.grade - 1) : undefined;
+  };
 
   let ask: { academicYear: number; term: 3 | 4; grade: number | null | undefined; closingDay: string; verified: boolean } | null = null;
   const term4 = terms.find((x) => x.year === year.year && x.term === 4);
@@ -243,6 +249,18 @@ export function reportShowsPass(subjects: Array<{ name: string; percentage: numb
   if (!home.some((s) => s.percentage >= 40)) return false;
   const sorted = [...marks].sort((a, b) => b.percentage - a.percentage);
   return sorted.filter((s) => s.percentage >= 40).length >= 3 && sorted.filter((s) => s.percentage >= 30).length >= 6;
+}
+
+/**
+ * The learner's grade in a school year: that year's enrolment, else null when they are only enrolled
+ * for a later year (signed up for next year's grade, so nothing to finish this year), else the current
+ * grade. Null enrolments (before the migration) mean the current grade.
+ */
+export function gradeInSchoolYear(enrolments: Array<Pick<Enrolment, 'academic_year' | 'grade'>> | null, year: number | null | undefined, currentGrade: number | null | undefined): number | null {
+  if (!enrolments || year == null) return currentGrade ?? null;
+  const row = enrolments.find((e) => e.academic_year === year);
+  if (row) return row.grade;
+  return enrolments.some((e) => e.academic_year > year) ? null : currentGrade ?? null;
 }
 
 /**

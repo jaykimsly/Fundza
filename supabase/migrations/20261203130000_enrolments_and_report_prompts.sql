@@ -86,10 +86,14 @@ as $$
 $$;
 
 /**
- * Confirm the signed-in learner's grade and subjects for the current school year in one transaction:
+ * Confirm the signed-in learner's grade and subjects for a school year in one transaction:
  * writes the enrolment and its subjects, and also students.grade_id/grade and student_subjects
  * (carrying over the marks the client passes). At least 6 subjects. p_subjects is
  * [{ subject_id, current_percentage, target_percentage }]; every subject must be in the grade's catalogue.
+ * The year is the current school year, or (setup and profile only, from the start of the current
+ * year's Term 4) the next one, for a learner who gives the grade they start next year. That grade must
+ * follow from a confirmed current year (the same grade or one up). Confirming the current year from
+ * setup or the profile drops such a next-year row, so the learner can change their answer.
  */
 create or replace function public.confirm_enrolment(p_year integer, p_grade integer, p_passed boolean, p_source text, p_subjects jsonb)
 returns void
@@ -101,13 +105,31 @@ declare
   v_student uuid := public.current_student_id();
   v_grade_id uuid;
   v_ids uuid[];
+  v_today date := (now() at time zone 'Africa/Johannesburg')::date;
+  v_current integer := public.school_year_of(v_today);
+  v_current_grade integer;
 begin
   if v_student is null then raise exception 'No learner profile for this user' using errcode = '42501'; end if;
   if p_grade not between 10 and 12 then raise exception 'Grade must be 10, 11 or 12' using errcode = '22023'; end if;
   if p_source not in ('setup', 'profile', 'rollover') then raise exception 'Unknown source' using errcode = '22023'; end if;
-  -- Only the current school year: setup, the profile and the rollover all confirm today's year.
-  if p_year is distinct from public.school_year_of((now() at time zone 'Africa/Johannesburg')::date) then
-    raise exception 'Only the current school year can be confirmed' using errcode = '22023';
+  if p_year = v_current + 1 then
+    -- Next year: only from setup or the profile, once the current year's Term 4 has started
+    -- (or school has closed), and only for a seeded year. Same window as gradeYearChoice().
+    if p_source not in ('setup', 'profile') then
+      raise exception 'Next school year can only be chosen at setup or in the profile' using errcode = '22023';
+    end if;
+    if not exists (select 1 from public.academic_years where year = p_year)
+       or not (exists (select 1 from public.school_terms where year = v_current and term = 4 and start_date <= v_today)
+               or exists (select 1 from public.academic_years where year = v_current and learners_end < v_today)) then
+      raise exception 'Next school year can only be chosen from Term 4' using errcode = '22023';
+    end if;
+    select grade into v_current_grade from public.enrolments
+    where student_id = v_student and academic_year = v_current and confirmed_at is not null;
+    if v_current_grade is not null and p_grade not between v_current_grade and v_current_grade + 1 then
+      raise exception 'Grade % does not follow from Grade %', p_grade, v_current_grade using errcode = '22023';
+    end if;
+  elsif p_year is distinct from v_current then
+    raise exception 'Only the current or next school year can be confirmed' using errcode = '22023';
   end if;
   select id into v_grade_id from public.grades where grade_number = p_grade;
   if v_grade_id is null then raise exception 'Grade not found' using errcode = '22023'; end if;
@@ -128,6 +150,11 @@ begin
   insert into public.enrolment_subjects (student_id, academic_year, subject_id)
   select v_student, p_year, u.sid from unnest(v_ids) u(sid)
   on conflict do nothing;
+
+  -- Setup or the profile confirming the current year replaces a next-year answer given there earlier.
+  if p_year = v_current and p_source in ('setup', 'profile') then
+    delete from public.enrolments where student_id = v_student and academic_year > p_year and source in ('setup', 'profile');
+  end if;
 
   -- Only the latest school year drives the current grade.
   if not exists (select 1 from public.enrolments where student_id = v_student and academic_year > p_year) then

@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { ACADEMIC_YEARS, SCHOOL_HOLIDAYS, PUBLIC_HOLIDAYS, TERMS } from '../lib/school-calendar.ts';
 import {
   rolloverPrompt, carryOverSubjects, reportPrompt, reportAcademicYear, reportShowsPass, snoozeUntil,
-  festiveBreak, holidayStudyDays, spreadSessions, festiveSessions, MIN_SUBJECTS, rolloverErrorMessage,
+  festiveBreak, holidayStudyDays, spreadSessions, festiveSessions, MIN_SUBJECTS, rolloverErrorMessage, gradeInSchoolYear,
 } from '../lib/school-progress.ts';
+import { gradeYearChoice, signUpSchoolYear } from '../lib/school-calendar.ts';
 
 const day = (iso) => new Date(`${iso}T09:00:00`);
 const years = ACADEMIC_YEARS;
@@ -238,10 +239,12 @@ test('the closing-day Term 4 reminder is not written ahead of its date as a seco
   assert.doesNotMatch(await readSource('lib/report-prompt.ts'), /t4:reminder/);
 });
 
-test('confirm_enrolment accepts only the current school year and at least MIN_SUBJECTS subjects', async () => {
+test('confirm_enrolment accepts the current school year, next year only from setup or profile in Term 4, and at least MIN_SUBJECTS subjects', async () => {
   const sql = await readSource(ENROLMENTS_MIGRATION);
   const body = /create or replace function public\.confirm_enrolment[\s\S]*?\n\$\$;/.exec(sql)?.[0] ?? '';
-  assert.match(body, /p_year is distinct from public\.school_year_of\(/);
+  assert.match(body, /v_current integer := public\.school_year_of\(/);
+  assert.match(body, /if p_year = v_current \+ 1 then[\s\S]*p_source not in \('setup', 'profile'\)[\s\S]*term = 4 and start_date <= v_today/);
+  assert.match(body, /elsif p_year is distinct from v_current then/);
   assert.equal(Number(/array_length\(v_ids, 1\), 0\) < (\d+)/.exec(body)?.[1]), MIN_SUBJECTS);
   for (const file of ['components/RolloverDialog.tsx', 'app/setup/page.tsx', 'app/profile/edit/page.tsx']) {
     const src = await readSource(file);
@@ -255,6 +258,7 @@ test('rollover errors never show the database message', () => {
   assert.equal(rolloverErrorMessage(db('Choose at least 6 subjects'), 'subjects', 11), `Choose at least ${MIN_SUBJECTS} subjects.`);
   assert.equal(rolloverErrorMessage(db('A subject is not offered in Grade 11'), 'subjects', 11), "One of these subjects isn't offered in Grade 11. Untick it and try again.");
   assert.match(rolloverErrorMessage(db('Only the current school year can be confirmed'), 'ask'), /^The school year changed/);
+  assert.match(rolloverErrorMessage(db('Only the current or next school year can be confirmed'), 'subjects', 11), /^The school year changed/);
   assert.match(rolloverErrorMessage(db('This school year is already confirmed'), 'ask'), /already saved/);
   const leak = 'duplicate key value violates unique constraint "enrolments_pkey"';
   assert.equal(rolloverErrorMessage(db(leak), 'subjects', 11), 'We could not save your subjects. Try again.');
@@ -264,4 +268,51 @@ test('rollover errors never show the database message', () => {
 
 test('the rollover dialog does not render error.message', async () => {
   assert.doesNotMatch(await readSource('components/RolloverDialog.tsx'), /\.message\b/);
+});
+
+// --- Signing up for next year's grade (B1) ----------------------------------------------------
+
+test('the school-year question is asked from Term 4 until the next year starts', () => {
+  assert.equal(gradeYearChoice(day('2026-10-05')), null);
+  const c = gradeYearChoice(day('2026-10-06'));
+  assert.equal(c?.current.year, 2026);
+  assert.equal(c?.next.year, 2027);
+  assert.equal(gradeYearChoice(day('2026-12-20'))?.next.year, 2027);
+  assert.equal(gradeYearChoice(day('2027-01-12'))?.next.year, 2027);
+  assert.equal(gradeYearChoice(day('2027-01-13')), null);
+  // No seeded year after 2027 yet: nothing to choose in Term 4 2027.
+  assert.equal(gradeYearChoice(day('2027-11-01')), null);
+});
+
+test('a sign-up before the first seeded year belongs to that year', () => {
+  assert.equal(signUpSchoolYear(day('2025-12-15'))?.year, 2026);
+  assert.equal(signUpSchoolYear(day('2026-12-15'))?.year, 2026);
+});
+
+test('signed up in December for next year\'s Grade 11: no January rollover question', () => {
+  const nextYearOnly = [enrolled(2027, 11)];
+  assert.equal(rolloverPrompt({ enrolments: nextYearOnly, currentGrade: 11, joinedAt: '2026-12-15T10:00:00Z', today: day('2026-12-20'), years }), null);
+  assert.equal(rolloverPrompt({ enrolments: nextYearOnly, currentGrade: 11, joinedAt: '2026-12-15T10:00:00Z', today: day('2027-01-13'), years }), null);
+});
+
+test('signed up for next year\'s Grade 11: asked for the Grade 10 report of the year ending', () => {
+  const nextYearOnly = [enrolled(2027, 11)];
+  const p = reportPrompt({ currentGrade: 11, enrolments: nextYearOnly, uploads: [], today: day('2026-12-15'), years, terms });
+  assert.equal(p?.academicYear, 2026);
+  assert.equal(p?.term, 4);
+  assert.equal(p?.grade, 10);
+  // In Term 4 before closing day: the Term 3 report, also as Grade 10.
+  assert.equal(reportPrompt({ currentGrade: 11, enrolments: nextYearOnly, uploads: [], today: day('2026-11-02'), years, terms })?.grade, 10);
+});
+
+test('signed up for next year\'s Grade 10 (a Grade 9 now): no report is asked for', () => {
+  assert.equal(reportPrompt({ currentGrade: 10, enrolments: [enrolled(2027, 10)], uploads: [], today: day('2026-12-15'), years, terms }), null);
+});
+
+test('the grade being finished this school year drives the festive plan', () => {
+  assert.equal(gradeInSchoolYear([enrolled(2027, 11)], 2026, 11), null);
+  assert.equal(gradeInSchoolYear([enrolled(2026, 10), enrolled(2027, 11)], 2026, 11), 10);
+  assert.equal(gradeInSchoolYear([enrolled(2026, 11)], 2026, 11), 11);
+  assert.equal(gradeInSchoolYear(null, 2026, 11), 11);
+  assert.equal(gradeInSchoolYear([], 2026, 11), 11);
 });
