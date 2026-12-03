@@ -105,6 +105,17 @@ test('9 Dec 2026 (closing day): ask for the Term 4 report', () => {
   assert.equal(reportPrompt({ currentGrade: 10, enrolments: g10, uploads: [], today: day('2026-12-09'), years, terms })?.term, 4);
 });
 
+test('a learner who uploaded Term 3 early is still asked for Term 4 on closing day (B2)', () => {
+  const term3 = [{ term: 'Term 3', academic_year: 2026 }];
+  // Nothing to ask during Term 4, so no Term 3 alert either...
+  assert.equal(reportPrompt({ currentGrade: 10, enrolments: g10, uploads: term3, today: day('2026-12-03'), years, terms }), null);
+  // ...but closing day asks for the Term 4 report, which drafts the "School closes today" alert.
+  const p = reportPrompt({ currentGrade: 10, enrolments: g10, uploads: term3, today: day('2026-12-09'), years, terms });
+  assert.equal(p?.term, 4);
+  assert.equal(p?.closingDay, '2026-12-09');
+  assert.equal(p?.snoozedUntil, null);
+});
+
 test('10 Dec 2026 (holidays): ask for the 2026 Term 4 report under Grade 10', () => {
   const p = reportPrompt({ currentGrade: 10, enrolments: g10, uploads: [{ term: 'Term 3', academic_year: 2026 }], today: day('2026-12-10'), years, terms });
   assert.deepEqual(p, { academicYear: 2026, term: 4, grade: 10, reason: 'term4_after_close', closingDay: '2026-12-09', snoozedUntil: null, verified: true });
