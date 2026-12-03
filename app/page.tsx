@@ -7,8 +7,8 @@ import { supabase } from '@/lib/supabase';
 import AppIcon from '@/components/AppIcon';
 import AppLoader from '@/components/AppLoader';
 import { Avatar, ProgressBar, StatTile } from '@/components/ui';
-import { examPapersLeft, ownPapersDone, type ExamDates } from '@/lib/exam-dates';
-import { practisedToday, type QuizAttempt } from '@/lib/quest';
+import type { ExamDates } from '@/lib/exam-dates';
+import { dayKey, practisedToday, type QuizAttempt } from '@/lib/quest';
 import { loadAllAttempts, questStatsFrom } from '@/lib/quest-data';
 import { nscSummary } from '@/lib/student-data';
 import { loadEnrolmentYears, type EnrolmentYear } from '@/lib/enrolment-history';
@@ -17,7 +17,7 @@ import { FestiveCard } from '@/components/FestivePlan';
 import { readFestivePrefs } from '@/lib/festive-plan';
 import ReportBanner from '@/components/ReportBanner';
 import RolloverDialog from '@/components/RolloverDialog';
-import { SCHOOL_HOLIDAYS, calendarStatus, formatDay, formatShortDay, matricStage, schoolYear, yearEndExamsDone } from '@/lib/school-calendar';
+import { SCHOOL_HOLIDAYS, calendarStatus, formatDay, formatShortDay, matricStage, schoolYear, yearEndExamsDone, ownPapersDone, papersLeft as hasPapersLeft } from '@/lib/school-calendar';
 import { festiveBreak, gradeInSchoolYear, type ReportPrompt } from '@/lib/school-progress';
 
 type StudentProfile = {
@@ -81,12 +81,6 @@ export default function Dashboard() {
       ]);
       setEnrolments(enrolmentYears);
       setSubjects((subjectRows as unknown as StudentSubject[]) || []);
-      // Exam windows and papers for this learner's grade, province and district.
-      void fetch('/api/exam-dates', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((d) => d && setExamDates(d)).catch(() => {});
-      void fetch('/api/report-prompt', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((d) => {
-        setSchoolYearReady(d?.enabled === true);
-        setReportAsk(d?.prompt ?? null);
-      }).catch(() => {});
       setAttempts(attemptRows);
       if (media?.avatar_path) {
         const { data } = await supabase.storage.from('student-identity').createSignedUrl(media.avatar_path, 3600);
@@ -97,7 +91,20 @@ export default function Dashboard() {
     void load();
   }, [router]);
 
+  // Moves on at midnight, so a page left open overnight shows the new day's missions and streak.
   const today = useToday();
+  const day = dayKey(today);
+
+  // Term week, exam papers and the report prompt are the server's view of the day: read them again
+  // when the day changes (closing day switches the report asked for; 13 Jan starts Term 1).
+  useEffect(() => {
+    // Exam windows and papers for this learner's grade, province and district.
+    void fetch('/api/exam-dates', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((d) => d && setExamDates(d)).catch(() => {});
+    void fetch('/api/report-prompt', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((d) => {
+      setSchoolYearReady(d?.enabled === true);
+      setReportAsk(d?.prompt ?? null);
+    }).catch(() => {});
+  }, [day]);
   const { days, xp, level, streak, questionsToday } = useMemo(() => questStatsFrom(attempts, today), [attempts, today]);
 
   const marked = subjects.filter((s) => Number(s.current_percentage || 0) > 0);
@@ -112,9 +119,10 @@ export default function Dashboard() {
   const term = examDates?.term ?? null;
   const myPapers = (examDates?.papers || []).filter((p) => p.mine);
   // Papers are upcoming only, so exam mode ends after the learner's last paper even while Term 4 runs on.
-  const papersLeft = examPapersLeft(examDates, subjects.length > 0);
+  const papersLeft = hasPapersLeft(examDates);
   // A matric who has finished writing waits for results; no term work or exam prep applies.
-  const matric = matricStage(grade, { joinedAt: profile?.created_at, enrolments, papersDone: ownPapersDone(examDates, subjects.length > 0) });
+  // AppShell uses the same ownPapersDone, so the app bar agrees (B7).
+  const matric = matricStage(grade, { today, joinedAt: profile?.created_at, enrolments, papersDone: ownPapersDone(examDates) });
   const examMode = !matric && term?.phase === 'final_exams' && papersLeft;
   const termLabel = term?.phase === 'final_exams' && !papersLeft ? 'NSC exams finished' : term?.label;
   // Holidays and finished year-end exams are not a normal teaching week.
@@ -269,7 +277,7 @@ export default function Dashboard() {
 
       <div className="fd-home-grid">
         <div className="fd-home-main">
-          {schoolYearReady && reportAsk && <ReportBanner initialPrompt={reportAsk} />}
+          {schoolYearReady && reportAsk && <ReportBanner key={`${reportAsk.academicYear}-t${reportAsk.term}`} initialPrompt={reportAsk} />}
           {schoolYearReady && festive && festiveGrade && <FestiveCard grade={festiveGrade} breakEnd={festive.end_date} repeating={festiveRepeating} />}
           <section className="fd-mission" aria-labelledby="mission-title">
             <div className="fd-mission-top">

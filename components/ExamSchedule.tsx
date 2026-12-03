@@ -5,10 +5,10 @@ import AppIcon from '@/components/AppIcon';
 import { EmptyState, Panel } from '@/components/ui';
 import { formatRange, formatShortDay } from '@/lib/school-calendar';
 import type { ExamDates } from '@/lib/exam-dates';
-import { saMidnight } from '@/lib/sa-date';
+import { saWallClock } from '@/lib/sa-time';
 
 const DAY = 86_400_000;
-const startOfToday = () => saMidnight().getTime();
+const startOfToday = () => { const d = saWallClock(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
 const paperDate = (iso: string) => formatShortDay(iso, { weekday: true });
 
 /** Exams tab: the only place that shows upcoming assessment windows and the learner's exam papers. */

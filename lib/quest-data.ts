@@ -1,6 +1,6 @@
 import { supabase } from '@/lib/supabase';
 import { collectPages, currentStreak, levelFromXp, practiceDays, xpFromAttempts, type QuizAttempt } from '@/lib/quest';
-import { saDay } from '@/lib/sa-date';
+import { saDay } from '@/lib/quest';
 
 export type QuestStats = {
   attempts: QuizAttempt[];

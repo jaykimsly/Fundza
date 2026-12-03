@@ -1,13 +1,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getExamDates, matchesSubject } from '@/lib/exam-dates';
 import { formatShortDay } from '@/lib/school-calendar';
-import { saMidnight } from '@/lib/sa-date';
+import { saWallClock } from '@/lib/sa-time';
 
 export type AlertDraft = { kind: 'exam_soon' | 'rewrite_exam' | 'rewrite_registration' | 'window_start' | 'report_needed'; title: string; body: string; link: string; due_at: string | null; dedupe_key: string };
 
 const DAY = 86_400_000;
 const fmtDate = (iso: string) => formatShortDay(iso, { weekday: true });
-const daysUntil = (iso: string, now: Date) => Math.ceil((new Date(`${iso}T00:00:00`).getTime() - saMidnight(now).getTime()) / DAY);
+const daysUntil = (iso: string, now: Date) => Math.ceil((new Date(`${iso}T00:00:00`).getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / DAY);
 const when = (d: number) => (d <= 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`);
 
 /**
@@ -17,7 +17,8 @@ const when = (d: number) => (d <= 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} 
 export async function buildAlerts(
   supabase: SupabaseClient,
   learner: { studentId: string; grade: number | null; province: string | null; district: string | null; subjects: { id: string; name: string }[] },
-  now = new Date(),
+  // The South African day and time (servers run in UTC); due dates below are written in +02:00.
+  now = saWallClock(),
 ): Promise<AlertDraft[]> {
   const drafts: AlertDraft[] = [];
   const dates = await getExamDates(supabase, { grade: learner.grade, province: learner.province, district: learner.district, subjects: learner.subjects.map((s) => s.name), today: now });

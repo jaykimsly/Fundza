@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { calendarFacts, currentTerm, gradeTermPhase, type CalendarFacts } from '@/lib/school-calendar';
-import { saDay, saMidnight } from '@/lib/sa-date';
+import { saWallClock } from '@/lib/sa-time';
 
 export type ExamWindow = {
   id: string;
@@ -41,10 +41,12 @@ export type ExamDates = {
   term: { year: number; term: number; week: number; weeks: number; phase: string; label: string } | null;
   windows: ExamWindow[];
   papers: ExamPaper[];
+  /** True when the learner's subjects are known, so `mine` marks their own papers (see papersLeft). */
+  subjectsKnown: boolean;
 } & CalendarFacts;
 
 const DAY = 86_400_000;
-const today0 = (d: Date) => saMidnight(d).getTime();
+const today0 = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 const toTime = (iso: string) => new Date(`${iso}T00:00:00`).getTime();
 
 /** Does a scoped row apply to this learner's province/district? National rows apply to everyone. */
@@ -79,9 +81,10 @@ export async function getExamDates(
   supabase: SupabaseClient,
   opts: { grade: number | null; province: string | null; district: string | null; subjects?: string[]; today?: Date },
 ): Promise<ExamDates> {
-  const today = opts.today ?? new Date();
+  // The day in South Africa: this runs on servers in UTC.
+  const today = opts.today ?? saWallClock();
   const t = today0(today);
-  const fromIso = saDay(today);
+  const fromIso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
 
   const [{ data: windowRows, error: wErr }, { data: paperRows, error: pErr }] = await Promise.all([
     supabase.from('assessment_windows').select('id, name, short_name, kind, grades, start_date, end_date, scope, province, district, source, verified').gte('end_date', fromIso).order('start_date'),
@@ -116,26 +119,9 @@ export async function getExamDates(
   return {
     grade: opts.grade, province: opts.province, district: opts.district,
     term: term && phase ? { year: term.year, term: term.term, week: Math.min(term.week, term.weeks), weeks: term.weeks, phase: phase.phase, label: phase.label } : null,
-    windows, papers,
+    windows, papers, subjectsKnown: subjects.length > 0,
     ...calendarFacts(today),
   };
-}
-
-/**
- * Whether NSC papers are still ahead: the learner's own papers when their subjects are known, else
- * any paper for the grade (papers are listed from today on).
- */
-export function examPapersLeft(dates: Pick<ExamDates, 'papers'> | null, hasSubjects: boolean): boolean {
-  const papers = dates?.papers ?? [];
-  return hasSubjects ? papers.some((p) => p.mine) : papers.length > 0;
-}
-
-/**
- * True once a matric has written their own last paper while Term 4 is still NSC finals. The home page
- * and the app bar both pass it to matricStage, so they switch to "results pending" on the same day.
- */
-export function ownPapersDone(dates: Pick<ExamDates, 'term' | 'papers'> | null, hasSubjects: boolean): boolean {
-  return dates?.term?.phase === 'final_exams' && !examPapersLeft(dates, hasSubjects);
 }
 
 /** The signed-in learner's grade, province, district and subject names (or nulls). */

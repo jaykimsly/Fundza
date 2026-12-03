@@ -19,9 +19,10 @@
  * - 2027 calendar: DBE "Published 2027 School Calendar", Government Gazette 52178 (Notice 5902).
  * - Public holidays: Public Holidays Act 36 of 1994 (a Sunday holiday moves to the Monday).
  *
- * Every `today` is read as its South African day (lib/sa-date.ts), whatever the process timezone.
+ * `today` is read from its local fields: browsers in South Africa, and on the server saWallClock()
+ * (lib/sa-time.ts). Sign-up instants are turned into South African days with saToday().
  */
-import { saDay, saMidnight } from './sa-date.ts';
+import { saToday } from './sa-time.ts';
 
 export type Term = { year: number; term: 1 | 2 | 3 | 4; start: string; end: string };
 export const TERMS: Term[] = [
@@ -50,7 +51,7 @@ export const TERMS: Term[] = [
 
 const DAY = 86_400_000;
 const toDate = (iso: string) => new Date(`${iso}T00:00:00`);
-const startOfDay = (d: Date) => saMidnight(d);
+const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 
 export type TermPhase = 'teaching' | 'teaching_and_trials' | 'final_exams' | 'year_end_exams';
 
@@ -90,7 +91,7 @@ export function currentTerm(today = new Date()): (Term & { week: number; weeks: 
 export function defaultUploadTerm(today = new Date()): string {
   const term = currentTerm(today);
   if (!term) return 'Final Exam';
-  return term.term === 4 && saDay(today) < term.end ? 'Term 3' : `Term ${term.term}`;
+  return term.term === 4 && isoDay(today) < term.end ? 'Term 3' : `Term ${term.term}`;
 }
 
 export function nextTerm(today = new Date()): Term | null {
@@ -137,7 +138,7 @@ export function matricStage(
   const nsc = current ?? finished;
   if (!nsc) return null;
   const lastPaper = toDate(nsc.lastPaper).getTime();
-  if (joinedAt && saDay(joinedAt) > nsc.lastPaper) return null;
+  if (joinedAt && saToday(new Date(joinedAt)) > nsc.lastPaper) return null;
   if (enrolments && !enrolments.some((e) => e.academic_year === nsc.examYear && e.grade === 12)) return null;
   if (finished && enrolments?.some((e) => e.academic_year > nsc.examYear && e.grade === 12)) return null;
   if (!papersDone && t <= lastPaper) return null;
@@ -150,6 +151,26 @@ export function matricStage(
     daysToResults: Math.max(0, Math.ceil((released - t) / DAY)),
     verified: nsc.verified,
   };
+}
+
+/** Exam papers as /api/exam-dates returns them (lib/exam-dates.ts ExamDates). */
+type PapersForLearner = { term: { phase: string } | null; papers: Array<{ mine: boolean }>; subjectsKnown: boolean };
+
+/**
+ * Whether the learner still has papers to write: their own when their subjects are known, else any
+ * paper for the grade. Papers are upcoming only, so this turns false after the last one.
+ */
+export function papersLeft(dates: Pick<PapersForLearner, 'papers' | 'subjectsKnown'> | null | undefined): boolean {
+  if (!dates) return false;
+  return dates.subjectsKnown ? dates.papers.some((p) => p.mine) : dates.papers.length > 0;
+}
+
+/**
+ * In the NSC exam term with none of the learner's papers left, so they are waiting for results
+ * (matricStage `papersDone`). The home page and the app bar both use this, so they agree.
+ */
+export function ownPapersDone(dates: PapersForLearner | null | undefined): boolean {
+  return dates?.term?.phase === 'final_exams' && !papersLeft(dates);
 }
 
 export function formatDay(iso: string) {
@@ -318,7 +339,7 @@ export type HolidayOn =
  * special school holiday, then a term break.
  */
 export function holidayOn(today = new Date()): HolidayOn | null {
-  const day = saDay(today);
+  const day = isoDay(today);
   const pub = PUBLIC_HOLIDAYS.find((h) => h.date === day || h.observed_date === day);
   if (pub) return { kind: 'public', name: pub.name, date: pub.date, observed: pub.date !== day, verified: pub.verified };
   const t = startOfDay(today).getTime();

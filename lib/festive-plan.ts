@@ -1,6 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { PUBLIC_HOLIDAYS, schoolYear, type SchoolHoliday } from '@/lib/school-calendar';
-import { saDay } from '@/lib/sa-date';
 import {
   carryOverSubjects, festiveReportResult, festiveSessions, holidayStudyDays, isTerm4Label, spreadSessions,
   type FestiveReportResult, type PlanGap, type PlanSession, type PlanSubject, type PlanTopic,
@@ -64,7 +63,7 @@ export async function loadFestivePlan(
     studentId: string; grade: 10 | 11; holiday: SchoolHoliday; repeating: boolean; includePublicHolidays: boolean; today?: Date;
   },
 ): Promise<FestivePlan> {
-  const year = schoolYear(today)?.year ?? Number(saDay(today).slice(0, 4));
+  const year = schoolYear(today)?.year ?? today.getFullYear();
   const targetGrade = repeating ? grade : grade + 1;
 
   const [{ data: nextEnrolSubjects }, { data: mine }, { data: jobs }, { data: progress }] = await Promise.all([

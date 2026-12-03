@@ -1,9 +1,15 @@
 /**
  * Motivation layer: XP, levels and streaks derived only from real practice records
  * (`quiz_attempts`). Nothing here is stored; it is recalculated from history, so it
- * can never drift from what the learner actually did. Days are South African days (lib/sa-date.ts).
+ * can never drift from what the learner actually did. Days are South African days (lib/sa-time.ts),
+ * whatever the browser's time zone.
  */
-import { saDay, saMidnight } from './sa-date.ts';
+import { saToday, saWallClock } from './sa-time.ts';
+
+/** The South African day (YYYY-MM-DD) of an instant. */
+export const saDay = (at: Date | string) => saToday(at instanceof Date ? at : new Date(at));
+/** Local midnight of the South African day of an instant, for day arithmetic with local fields. */
+const saMidnight = (at: Date) => { const d = saWallClock(at); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); };
 
 export type QuizAttempt = { score: number | null; total_questions: number | null; completed_at: string | null };
 
@@ -41,6 +47,12 @@ export function currentStreak(days: Set<string>, today = new Date()) {
 
 export function practisedToday(days: Set<string>, today = new Date()) {
   return days.has(saDay(today));
+}
+
+/** Milliseconds from `now` until the next local midnight (plus a second, so the new day has begun). */
+export function msUntilNextDay(now = new Date()) {
+  const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  return next.getTime() - now.getTime() + 1000;
 }
 
 /** Monday of the week a day falls in (weeks run Monday to Sunday, like the Progress calendar). */

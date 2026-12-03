@@ -11,13 +11,12 @@ import { seedRows, gradeId, subjectId, SUBJECTS } from '../fakes/fixtures.mjs';
 
 import {
   ACADEMIC_YEARS, PUBLIC_HOLIDAYS, SCHOOL_HOLIDAYS, calendarStatus, currentTerm, formatDay, formatShortDay, holidayOn,
-  defaultUploadTerm, gradeYearChoice, isSchoolDay, matricStage, nextTerm, schoolYear, signUpSchoolYear, yearEndExamsDone,
+  defaultUploadTerm, gradeYearChoice, isSchoolDay, ownPapersDone, papersLeft, matricStage, nextTerm, schoolYear, signUpSchoolYear, yearEndExamsDone,
 } from '../../../lib/school-calendar.ts';
 import { carryOverSubjects, rolloverErrorMessage, festiveBreak, gradeInSchoolYear, holidayStudyDays, rolloverPrompt } from '../../../lib/school-progress.ts';
 import { isMissingSchema } from '../../../lib/schema-guard.ts';
-import { msUntilNextSaDay } from '../../../lib/sa-date.ts';
 import * as questLib from '../../../lib/quest.ts';
-const { dayKey, monthGrid, practiceDays, practisedToday, xpFromAttempts, levelFromXp, currentStreak } = questLib;
+const { dayKey, monthGrid, msUntilNextDay, practiceDays, practisedToday, xpFromAttempts, levelFromXp, currentStreak } = questLib;
 
 // Modules that import '@/…' go through the hooks (harness/hooks.mjs).
 const { questStatsFrom, loadAllAttempts } = await import('@/lib/quest-data');
@@ -28,7 +27,6 @@ const alertsRoute = await import('@/app/api/alerts/route');
 const promptRoute = await import('@/app/api/report-prompt/route');
 const analyzeRoute = await import('@/app/api/analyze/route');
 const examDatesRoute = await import('@/app/api/exam-dates/route');
-const { examPapersLeft, ownPapersDone } = await import('@/lib/exam-dates');
 const { NextRequest } = await import('next/server');
 const { nscSummary } = await import('@/lib/student-data');
 const { FestiveCard } = await import('@/components/FestivePlan');
@@ -271,18 +269,19 @@ export class Learner {
   allAttempts() { return this.db.tables.quiz_attempts.filter((a) => a.student_id === this.studentId); }
 
   /**
-   * AppShell's learner state: grade, sign-up date, enrolment years (lib/enrolment-history.ts) and,
-   * for a Grade 12 in Term 4, whether their own papers are done (/api/exam-dates and the subject count).
+   * AppShell's learner state: grade, sign-up date and enrolment years (lib/enrolment-history.ts),
+   * plus what its exam-dates effect stores for a Grade 12 in Term 4 (own papers done, and on which day).
    */
   async shellLearner() {
     if (!this.student) return null;
-    const papersDone = this.grade === 12 && currentTerm()?.term === 4 ? ownPapersDone(await this.examDates(), this.subjectRows().length > 0) : false;
-    return { grade: this.grade, joinedAt: this.student.created_at, enrolments: await loadEnrolmentYears(this.client, this.studentId), papersDone };
+    const ownPapers = this.grade === 12 && currentTerm()?.term === 4 ? { day: dayKey(new Date()), done: ownPapersDone(await this.examDates()) } : null;
+    return { grade: this.grade, joinedAt: this.student.created_at, enrolments: await loadEnrolmentYears(this.client, this.studentId), ownPapers };
   }
 
   appBar(learner) {
-    return evaluate('components/AppShell.tsx', 'const term = currentTerm();', "'Keep your streak going';", {
-      learner, currentTerm, nextTerm, matricStage, calendarStatus, formatDay, formatShortDay,
+    return evaluate('components/AppShell.tsx', 'const today = useToday();', "'Keep your streak going';", {
+      learner, ownPapers: learner?.ownPapers ?? null, useToday: () => new Date(), useEffect: () => {}, dayKey, ownPapersDone,
+      currentTerm, nextTerm, matricStage, calendarStatus, formatDay, formatShortDay,
     }, ['termLabel', 'matric', 'calendar']);
   }
 
@@ -300,12 +299,12 @@ export class Learner {
     const subjects = this.subjectRows().map((r) => ({ id: r.id, current_percentage: r.current_percentage, target_percentage: r.target_percentage, priority: r.priority, subjects_catalog: r.subjects_catalog }));
     attempts ??= await this.attemptsShown();
     examDates ??= await this.examDates();
-    // lib/use-today.ts: the day from an earlier render, until its timer fires at the next SA midnight.
-    const useToday = () => (mount?.today && Date.now() < mount.today.getTime() + msUntilNextSaDay(mount.today) ? mount.today : new Date());
+    // lib/use-today.ts: the day from an earlier render, until its timer fires after the next midnight.
+    const useToday = () => (mount?.today && Date.now() < mount.today.getTime() + msUntilNextDay(mount.today) ? mount.today : new Date());
     const memo = (fn) => fn();
     const enrolments = await loadEnrolmentYears(this.client, this.studentId);
     const out = evaluate('app/page.tsx', 'const today = useToday();', 'const questsDone = quests.filter', {
-      useToday, useMemo: memo, attempts, subjects, profile, examDates, enrolments, examPapersLeft, ownPapersDone, gradeInSchoolYear, schoolYear, questStatsFrom, practisedToday, matricStage, calendarStatus, festiveBreak,
+      useToday, useMemo: memo, useEffect: () => {}, dayKey, attempts, subjects, profile, examDates, enrolments, hasPapersLeft: papersLeft, ownPapersDone, gradeInSchoolYear, schoolYear, questStatsFrom, practisedToday, matricStage, calendarStatus, festiveBreak,
       yearEndExamsDone, SCHOOL_HOLIDAYS, formatShortDay, formatDay, DAILY_QUESTION_GOAL, nscSummary,
     }, ['today', 'days', 'xp', 'level', 'streak', 'questionsToday', 'grade', 'term', 'matric', 'examMode', 'termLabel', 'calendar', 'festive', 'quests', 'questsDone', 'focusName', 'bosses', 'papersLeft', 'myPapers', 'festiveGrade', 'nsc', 'headline', 'missionHeading', 'missionText']);
     // The header sentence and mission text are computed in app/page.tsx itself (headline, missionHeading, missionText).

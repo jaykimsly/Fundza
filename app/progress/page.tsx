@@ -9,7 +9,6 @@ import { calculateAps, getCurrentStudent, getLevel, StudentSubjectWithCatalog } 
 import { dayKey, monthGrid, monthPractice, practiceDays, practiceDaysLastWeek, weekPractice, type QuizAttempt } from '@/lib/quest';
 import { supabase } from '@/lib/supabase';
 import { loadAllAttempts } from '@/lib/quest-data';
-import { saDay, saMidnight } from '@/lib/sa-date';
 import { useToday } from '@/lib/use-today';
 
 interface ProgressRow { topic_id: string | null; attempts: number | null; correct_answers: number | null; percentage: number | null; mastery_level: string | null; last_attempted: string | null; best_percentage: number | null; average_percentage: number | null; }
@@ -91,10 +90,10 @@ export default function ProgressPage() {
       <section className="fd-topic-layout">
         <FundzaCard className="fd-panel fd-progress-weak-card"><div className="fd-panel-heading"><div><p className="fd-kicker">NEEDS WORK</p><h2>Topics to revisit</h2></div><FundzaBadge tone={needsWork.length ? 'danger' : 'success'}>{needsWork.length ? `${needsWork.length} to review` : 'None yet'}</FundzaBadge></div>{needsWork.length ? needsWork.map(row => <Link className="fd-weak-row" key={row.topic_id || `${row.last_attempted}-${row.percentage}`} href={row.topic_id ? `/quiz?topic=${encodeURIComponent(row.topic_id)}` : '/quiz'}><strong>{row.topic_id ? topicNames[row.topic_id] || 'Curriculum topic' : 'General practice'}</strong><span>{Number(row.percentage || 0)}%</span></Link>) : <div className="fd-empty-card"><h3>Nothing to flag yet</h3><p>As you practise, topics you score under 60% on will show here.</p></div>}</FundzaCard>
 
-        <FundzaCard className="fd-panel"><div className="fd-panel-heading"><div><p className="fd-kicker">PRACTICE HISTORY</p><h2>{saMidnight(today).toLocaleDateString('en-ZA', { month: 'long', year: 'numeric' })}</h2><p>This week: {week.days} of 7 days practised (last week {lastWeek}), {week.questions} question{week.questions === 1 ? '' : 's'}{week.accuracy === null ? '' : `, ${week.accuracy}% correct`} · This month: {month.days} day{month.days === 1 ? '' : 's'}, {month.quizzes} quiz{month.quizzes === 1 ? '' : 'zes'}</p></div></div>
+        <FundzaCard className="fd-panel"><div className="fd-panel-heading"><div><p className="fd-kicker">PRACTICE HISTORY</p><h2>{today.toLocaleDateString('en-ZA', { month: 'long', year: 'numeric' })}</h2><p>This week: {week.days} of 7 days practised (last week {lastWeek}), {week.questions} question{week.questions === 1 ? '' : 's'}{week.accuracy === null ? '' : `, ${week.accuracy}% correct`} · This month: {month.days} day{month.days === 1 ? '' : 's'}, {month.quizzes} quiz{month.quizzes === 1 ? '' : 'zes'}</p></div></div>
           <div className="fd-cal" role="grid" aria-label="Days you practised this month">
             {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => <span key={`${d}${i}`} className="fd-cal-head">{d}</span>)}
-            {monthGrid(today).map((d) => { const key = dayKey(d); const classes = ['fd-cal-day', !key.startsWith(saDay(today).slice(0, 8)) ? 'is-muted' : '', days.has(key) ? 'is-practised' : '', key === saDay(today) ? 'is-today' : ''].filter(Boolean).join(' '); return <span key={key} className={classes}>{d.getDate()}</span>; })}
+            {monthGrid(today).map((d) => { const key = dayKey(d); const classes = ['fd-cal-day', !key.startsWith(dayKey(today).slice(0, 8)) ? 'is-muted' : '', days.has(key) ? 'is-practised' : '', key === dayKey(today) ? 'is-today' : ''].filter(Boolean).join(' '); return <span key={key} className={classes}>{d.getDate()}</span>; })}
           </div>
           <div className="fd-cal-legend"><span><i /> Practised</span></div>
         </FundzaCard>

@@ -1,21 +1,32 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { msUntilNextSaDay, saDay } from '@/lib/sa-date';
+import { dayKey, msUntilNextDay } from '@/lib/quest';
 
 /**
- * The current time, refreshed when the South African day changes: at midnight, and when the tab
- * becomes visible again (timers stop while a phone sleeps). A page left open past midnight then shows
- * the new day's "practised today", "Today" and calendar line instead of yesterday's.
+ * Today's date for a page that stays open: it moves on at local midnight, and when the tab is shown
+ * or focused again (timers are delayed while a device sleeps). Keeps the same Date during a day, so
+ * day-based values are not recalculated needlessly.
  */
 export function useToday(): Date {
   const [today, setToday] = useState(() => new Date());
   useEffect(() => {
-    const refresh = () => setToday((prev) => (saDay(prev) === saDay() ? prev : new Date()));
-    const timer = setTimeout(refresh, msUntilNextSaDay(today) + 1000);
-    const onVisible = () => { if (document.visibilityState === 'visible') refresh(); };
-    document.addEventListener('visibilitychange', onVisible);
-    return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', onVisible); };
-  }, [today]);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const check = () => {
+      const now = new Date();
+      setToday((prev) => (dayKey(prev) === dayKey(now) ? prev : now));
+      clearTimeout(timer);
+      timer = setTimeout(check, msUntilNextDay(now));
+    };
+    const onShow = () => { if (document.visibilityState === 'visible') check(); };
+    check();
+    document.addEventListener('visibilitychange', onShow);
+    window.addEventListener('focus', onShow);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onShow);
+      window.removeEventListener('focus', onShow);
+    };
+  }, []);
   return today;
 }

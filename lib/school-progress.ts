@@ -4,14 +4,14 @@
  *
  * Everything here is pure: callers pass the calendar mirrors from lib/school-calendar.ts (or live
  * rows) and the learner's rows, so tests run it with fixed dates. Days are South African days
- * (lib/sa-date.ts). Only type imports besides that, so node --test can load this file directly.
+ * (lib/sa-time.ts). Only type imports besides that, so node --test can load this file directly.
  */
 import type { AcademicYear, PublicHoliday, SchoolHoliday, Term } from './school-calendar';
-import { saDay, saMidnight } from './sa-date.ts';
+import { saToday } from './sa-time.ts';
 
 const DAY = 86_400_000;
 const toDate = (iso: string) => new Date(`${iso}T00:00:00`);
-const startOfDay = (d: Date) => saMidnight(d);
+const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 /** The latest school year that has started for learners (the year-end holidays belong to the year just ended). */
@@ -74,7 +74,7 @@ export function rolloverPrompt({
   if (latest && latest.academic_year >= year.year) return null;
   if (!latest) {
     // No history: someone who joined this school year set their grade for this year at sign-up.
-    if (!joinedAt || saDay(joinedAt) >= year.learners_start) return null;
+    if (!joinedAt || saToday(new Date(joinedAt)) >= year.learners_start) return null;
   }
   const fromGrade = latest?.grade ?? currentGrade ?? null;
   if (fromGrade !== 10 && fromGrade !== 11) return null;
@@ -171,6 +171,7 @@ export function reportPrompt({
   uploads,
   snoozes = [],
   today = new Date(),
+  now = today,
   years,
   terms,
 }: {
@@ -178,7 +179,10 @@ export function reportPrompt({
   enrolments: Enrolment[];
   uploads: ReportUpload[];
   snoozes?: ReportSnooze[];
+  /** The day (local fields; on the server pass saWallClock()). */
   today?: Date;
+  /** The real instant, for snooze ends; defaults to `today`. */
+  now?: Date;
   years: AcademicYear[];
   terms: Term[];
 }): ReportPrompt | null {
@@ -213,12 +217,12 @@ export function reportPrompt({
   if (!ask || (ask.grade !== 10 && ask.grade !== 11)) return null;
 
   const uploaded = uploads.some((u) => {
-    const y = u.academic_year ?? (u.created_at ? Number(saDay(u.created_at).slice(0, 4)) : null);
+    const y = u.academic_year ?? (u.created_at ? Number(saToday(new Date(u.created_at)).slice(0, 4)) : null);
     return y === ask.academicYear && termOf(u.term) === ask.term;
   });
   if (uploaded) return null;
 
-  const snooze = snoozes.find((s) => s.academic_year === ask.academicYear && s.term === ask.term && new Date(s.snoozed_until).getTime() > today.getTime());
+  const snooze = snoozes.find((s) => s.academic_year === ask.academicYear && s.term === ask.term && new Date(s.snoozed_until).getTime() > now.getTime());
   return {
     academicYear: ask.academicYear,
     term: ask.term,
@@ -243,7 +247,7 @@ export function snoozeUntil(now = new Date()) {
  */
 export function reportAcademicYear(term: string | null | undefined, today: Date, years: AcademicYear[], terms: Term[]) {
   const year = yearOf(today, years);
-  const calendarYear = Number(saDay(today).slice(0, 4));
+  const calendarYear = today.getFullYear();
   if (!year) return calendarYear;
   if (!isTerm4Label(term)) return year.year;
   const term1 = terms.find((x) => x.year === year.year && x.term === 1);
@@ -406,11 +410,11 @@ export type ReportPromptStateResult = {
  */
 export function reportPromptState(
   rows: { enrolments: Rows<Enrolment>; jobs: Rows<ReportUpload>; snoozes: Rows<ReportSnooze> },
-  { schema, currentGrade, today = new Date(), years, terms }: { schema: 'ready' | 'missing' | 'error'; currentGrade: number | null | undefined; today?: Date; years: AcademicYear[]; terms: Term[] },
+  { schema, currentGrade, today = new Date(), now = today, years, terms }: { schema: 'ready' | 'missing' | 'error'; currentGrade: number | null | undefined; today?: Date; now?: Date; years: AcademicYear[]; terms: Term[] },
 ): ReportPromptStateResult {
   if (schema !== 'ready') return { enabled: false, prompt: null, uploaded: [], expiredSnooze: null };
   const snoozes = rows.snoozes.data || [];
-  const input = { currentGrade, enrolments: rows.enrolments.data || [], snoozes, today, years, terms };
+  const input = { currentGrade, enrolments: rows.enrolments.data || [], snoozes, today, now, years, terms };
   const prompt = reportPrompt({ ...input, uploads: rows.jobs.data || [] });
   // What would be asked if nothing were uploaded tells which uploaded periods to stop alerting about.
   const unfiltered = prompt ?? reportPrompt({ ...input, uploads: [] });

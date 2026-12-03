@@ -133,15 +133,20 @@ behaviour comes from.
 The findings above were then fixed on `test/learner-journey`, test-first, one commit per bug, with decision
 0050 (accepted) implemented. Before starting, the latest `origin/feat/school-year-calendar` was merged
 (`605461f`, clean): it brought PR #32's own fixes for B3 (`09d8b8e`), B4 (`3a05784`) and B6 (`e10c0a7`), so
-the harness was updated to follow that code rather than fixing them again. Decision 0049 (festive plan and a
+the harness was updated to follow that code rather than fixing them again. While this round ran, PR #32 also
+fixed B8 (`e2ff0a3`, `lib/sa-time.ts`), B9 (`2a57463`, `lib/use-today.ts`) and B7 (`675faa7`). This branch had
+its own fixes for those three (`94bbe88`, `ba87fa4`, `b314edf`); on the coordinator's call the second merge keeps
+PR #32's versions and drops this branch's duplicate helpers (`lib/sa-date.ts`, `examPapersLeft`), keeping only
+the South African day for quiz attempts in `lib/quest.ts` (on top of `sa-time.ts`), the two-zone extra checks and
+the harness changes. Decision 0049 (festive plan and a
 failing Term 4 report) is only proposed, so TC-149 stays todo Q3.
 
 | Bug | Commit | Case now passing | What changed |
 |---|---|---|---|
 | B3, B4, B6 (PR #32) | `b1a4d22` | TC-176, TC-179, TC-180, TC-154 | Harness only: attempts read through `loadAllAttempts` (the fake caps each request at `max_rows` 1000 and supports `range`), Progress evaluated from its own source, festive card rendered from `FestiveCard`. B3 is paged reads, not an aggregate query: that is PR #32's choice. |
-| B8, B17 | `94bbe88` | X-B8, X-B17 (each in a UTC and an SAST process) | `lib/sa-date.ts` (`saDay`, `saMidnight`): every "today" in the calendar, school-progress, exam-dates, alerts, report-prompt, festive-plan and quest helpers, the rewrites route and the exam schedule is the Africa/Johannesburg day. |
-| B7 | `b314edf` | TC-044 | `ownPapersDone` in `lib/exam-dates.ts`, used by the home page and AppShell (which reads `/api/exam-dates` for a Grade 12 in Term 4). |
-| B9 | `ba87fa4` | TC-183 | `lib/use-today.ts:useToday` refreshes at the next SA midnight and when the tab is shown again; home and Progress use it. |
+| B8, B17 | PR #32 `e2ff0a3`; this branch `94bbe88` (extra checks, quest days), merge | X-B8, X-B17 (each in a UTC and an SAST process) | PR #32's `saWallClock`/`saToday` give the server the South African day, and `getExamDates`' from-date now uses it (B17). This branch adds: quiz attempts count on their South African day (`lib/quest.ts`), sign-up instants compared as SA days, and both extra checks run in UTC and SAST. |
+| B7 | PR #32 `675faa7` | TC-044 | `ownPapersDone` in `lib/school-calendar.ts`, used by the home page and AppShell. |
+| B9 | PR #32 `2a57463` | TC-183 | `lib/use-today.ts:useToday` moves on at midnight and when the tab is shown or focused; home, Progress and AppShell use it. |
 | B10 | `7d6d289` | TC-018 | "Year-end exams done" takes the exam window's `verified` flag (and the year's). |
 | B11 | `1b18a2d` | TC-131 | `closeStaleReportAlerts` closes every unread report alert except the current prompt's, and nothing while the prompt is off. |
 | B14 | `9353f78` | TC-045 | `calendarStatus` never says "Year-end exams done" to Grade 12: writers get the matric stage, so only non-writers saw it. |
@@ -162,16 +167,18 @@ failing Term 4 report) is only proposed, so TC-149 stays todo Q3.
 | Todo | 4 | 4 | **2** (TC-078 Q1, TC-149 Q3) |
 | Errors | 0 | 3 (harness out of date) | 0 |
 | Extra checks (X-B8, X-B17) | 2 failed | 2 failed | **2 passed** |
-| `npm test` | 124 passed | 124 passed | **136 passed** |
+| `npm test` | 124 passed | 124 passed | **143 passed** (after merging PR #32's latest) |
 
 TC-078 (Q1) stays todo: decision 0047 now asks at setup which year the grade is for, and E9 answers "2026", so
 the observed question is the expected one; the case was left for the owner to close.
 
 ### Choices beyond the decisions (for the decision log)
 
-- **B8/B17 timezone rule:** "today" is always the South African day (`lib/sa-date.ts`), on the server and in
-  the browser, whatever the process timezone. `saMidnight` is correct in process zones UTC-12 to UTC+2.
-  `tsconfig.json` gains `allowImportingTsExtensions` so lib files can import it and still load in `node --test`.
+- **B8/B17 timezone rule:** PR #32's rule stands (server code passes `saWallClock()`; the calendar helpers
+  read local fields). On top of it, quiz attempts and sign-up instants are turned into South African days with
+  `saToday`, so streaks and "practised today" do not depend on the browser's zone. `tsconfig.json` gains
+  `allowImportingTsExtensions` so `lib/school-calendar.ts`, `school-progress.ts` and `quest.ts` can import
+  `./sa-time.ts` and still load in `node --test`.
 - **B15:** missed years are asked about one by one, oldest first ("In 2026, did you pass to Grade 11?"),
   through a new checked RPC `answer_missed_year` (0045 is kept: `answer_rollover` still only takes the current
   year). A missed year is confirmed with no subjects; reaching Grade 12 in a missed year ends the rollover.

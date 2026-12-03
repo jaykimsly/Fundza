@@ -1,6 +1,6 @@
 // Extra check (not a catalogue case): bug B8, server dates. Vercel functions run in UTC; the browser
 // runs in SAST. At 00:30 SAST on closing day the server should already be on 9 Dec. Checked with the
-// process in UTC and in SAST (lib/sa-date.ts makes "today" the South African day in both).
+// process in UTC and in SAST (lib/sa-time.ts gives the South African day in both).
 import { tc, expect } from './tc.mjs';
 import { Learner } from '../harness/learner.mjs';
 
