@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { apsFromMarks } from '@/lib/student-data';
+import { schoolYear } from '@/lib/school-calendar';
 import type { School, Grade, SubjectCatalog } from '@/types';
 import AppLoader from '@/components/AppLoader';
 import { Button, Card, FormError, SelectField, TextField } from '@/components/ui';
@@ -115,6 +116,12 @@ export default function SetupPage() {
       // Upsert so retrying after a partial failure never duplicates subjects.
       const { error: subjectErr } = await supabase.from('student_subjects').upsert(subjectsToInsert, { onConflict: 'student_id,subject_id' });
       if (subjectErr) throw subjectErr;
+      // This school year's enrolment (decision 0039). The profile is already saved, so a failure here only logs.
+      const year = schoolYear()?.year;
+      if (year && gradeNumber) {
+        const { error: enrolError } = await supabase.rpc('confirm_enrolment', { p_year: year, p_grade: gradeNumber, p_passed: null, p_source: 'setup', p_subjects: subjectsToInsert.map(s => ({ subject_id: s.subject_id, current_percentage: s.current_percentage, target_percentage: s.target_percentage })) });
+        if (enrolError) console.error('Enrolment save failed', enrolError);
+      }
       localStorage.setItem('fundza_student', JSON.stringify({ id: student.id, name, email: authUser.email, school_id: selectedSchool, grade_id: selectedGrade, career_pathway: careerPathway, target_degree: targetDegree, target_university: targetUni }));
       localStorage.setItem('fundza_student_id', student.id);
       router.push('/');
