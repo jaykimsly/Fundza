@@ -27,8 +27,9 @@ export async function loadReportPrompt(supabase: SupabaseClient, learner: { stud
 }
 
 /**
- * Alerts for a report prompt. Term 3 (Term 4 before closing day) also gets a closing-day reminder for
- * Term 4. After a snooze runs out the alert is created again under a new key, so Fundza keeps asking.
+ * Alerts for a report prompt. The closing-day reminder for Term 4 is the Term 4 alert itself: the
+ * prompt switches to Term 4 on closing day, so the alert appears that day (not before) and only once.
+ * After a snooze runs out the alert is created again under a new key, so Fundza keeps asking.
  */
 export function reportAlertDrafts({ prompt, expiredSnooze }: ReportPromptState, now = new Date()): AlertDraft[] {
   if (!prompt || prompt.snoozedUntil) return [];
@@ -36,28 +37,25 @@ export function reportAlertDrafts({ prompt, expiredSnooze }: ReportPromptState, 
   const key = `report:${prompt.academicYear}:t${prompt.term}`;
   const again = expiredSnooze ? `:after-${expiredSnooze.slice(0, 10)}` : '';
   if (prompt.term === 3) {
-    return [
-      {
-        kind: 'report_needed', link: '/upload',
-        title: 'Upload your Term 3 report',
-        body: `Fundza uses it as your starting point until your Term 4 report comes. School closes on ${formatShortDay(prompt.closingDay)}${provisional}.`,
-        due_at: now.toISOString(), dedupe_key: `${key}${again}`,
-      },
-      {
-        kind: 'report_needed', link: '/upload',
-        title: `Upload your Term 4 report on ${formatShortDay(prompt.closingDay)}`,
-        body: `Your school hands out the Grade ${prompt.grade} year-end report on closing day. Add it to Fundza when you get it${provisional}.`,
-        due_at: `${prompt.closingDay}T08:00:00+02:00`, dedupe_key: `report:${prompt.academicYear}:t4:reminder`,
-      },
-    ];
+    return [{
+      kind: 'report_needed', link: '/upload',
+      title: 'Upload your Term 3 report',
+      body: `Fundza uses it as your starting point until your Term 4 report comes on closing day, ${formatShortDay(prompt.closingDay)}${provisional}.`,
+      due_at: now.toISOString(), dedupe_key: `${key}${again}`,
+    }];
   }
+  const closingDay = isoDay(now) === prompt.closingDay;
   return [{
     kind: 'report_needed', link: '/upload',
-    title: `Upload your ${prompt.academicYear} Term 4 report`,
-    body: `Your Grade ${prompt.grade} year-end report shows Fundza where to start. Add it when you have it.`,
+    title: closingDay ? 'School closes today: upload your Term 4 report' : `Upload your ${prompt.academicYear} Term 4 report`,
+    body: closingDay
+      ? `Your school hands out the Grade ${prompt.grade} year-end report today. Add it to Fundza when you get it${provisional}.`
+      : `Your Grade ${prompt.grade} year-end report shows Fundza where to start. Add it when you have it${provisional}.`,
     due_at: now.toISOString(), dedupe_key: `${key}${again}`,
   }];
 }
+
+const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 /** Mark unread report alerts read once that report is uploaded (the learner's own client may update read_at). */
 export async function closeUploadedReportAlerts(supabase: SupabaseClient, studentId: string, uploaded: ReportPromptState['uploaded']) {

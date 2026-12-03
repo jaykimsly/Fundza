@@ -209,3 +209,31 @@ test('plan sessions: report gaps first (weakest first), then preview topics inte
     'gap:Mathematics:Functions', 'gap:Accounting:-', 'preview:Mathematics:Exponents', 'preview:Geography:Climatology', 'preview:Mathematics:Equations',
   ]);
 });
+
+// --- Guards from the review against decision 0039 ------------------------------------------
+
+const readSource = async (path) => (await import('node:fs/promises')).readFile(path, 'utf8');
+const ENROLMENTS_MIGRATION = 'supabase/migrations/20261203130000_enrolments_and_report_prompts.sql';
+
+test('learners only read enrolments; writes go through confirm_enrolment and answer_rollover', async () => {
+  const sql = await readSource(ENROLMENTS_MIGRATION);
+  for (const table of ['enrolments', 'enrolment_subjects']) {
+    const policies = [...sql.matchAll(new RegExp(`create policy "[^"]+" on public\\.${table} for (\\w+)`, 'g'))].map((m) => m[1]);
+    assert.deepEqual(policies, ['select'], `${table} policies`);
+  }
+  assert.match(sql, /create or replace function public\.answer_rollover\([^)]*\)[\s\S]*?security definer/);
+  for (const file of ['components/RolloverDialog.tsx', 'app/setup/page.tsx', 'app/profile/edit/page.tsx']) {
+    assert.doesNotMatch(await readSource(file), /from\('enrolment(s|_subjects)'\)\.(insert|upsert|update|delete)/, file);
+  }
+});
+
+test('the enrolment and report backfills read the calendar tables instead of fixed dates or years', async () => {
+  const sql = await readSource(ENROLMENTS_MIGRATION);
+  assert.doesNotMatch(sql, /'20\d\d-\d\d-\d\d'/);
+  assert.doesNotMatch(sql, /\b20(26|27)\b/);
+  assert.match(sql, /school_year_of\(/);
+});
+
+test('the closing-day Term 4 reminder is not written ahead of its date as a second alert', async () => {
+  assert.doesNotMatch(await readSource('lib/report-prompt.ts'), /t4:reminder/);
+});
