@@ -4,7 +4,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { tc, expect, given } from './tc.mjs';
 import { timeline, row } from '../simulate.mjs';
 import { Learner } from '../harness/learner.mjs';
-import { rawSlice, slice } from '../harness/source.mjs';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { ROOT, rawSlice, slice } from '../harness/source.mjs';
 import { dbAvailable, psqlTry, SEED, as, asAnon, STUDENT_A, STUDENT_B, USER_A } from '../db/local-db.mjs';
 import { ACADEMIC_YEARS, schoolYear } from '../../../lib/school-calendar.ts';
 import { carryOverSubjects, normaliseSubjectName, rolloverPrompt } from '../../../lib/school-progress.ts';
@@ -106,6 +108,12 @@ const subjectsJson = (ids) => `'${JSON.stringify(ids.map((id) => ({ subject_id: 
 const MORE11 = `insert into public.subjects_catalog (id, name, code, grade_id) select ('30000000-0000-4000-8000-00000000110' || n)::uuid, 'Subject ' || n, 'S' || n, '20000000-0000-4000-8000-000000000011' from generate_series(3, 6) n;`;
 const SIX11 = [...CAT11, ...[3, 4, 5, 6].map((n) => `30000000-0000-4000-8000-00000000110${n}`)];
 // The local database runs on the real clock, so the current school year comes from it.
+const B18_MIGRATION = '20261203150000_enrolment_backfill_active_year.sql';
+const USER_C = '00000000-0000-4000-8000-00000000000c';
+const STUDENT_C = '10000000-0000-4000-8000-00000000000c';
+const migrationSql = (file) => readFileSync(path.join(ROOT, 'supabase/migrations', file), 'utf8');
+/** The lines of a migration from the one containing `start` up to (not including) the one containing `end`. */
+const migrationSection = (file, start, end) => { const sql = migrationSql(file); return sql.slice(sql.indexOf(start), sql.indexOf(end)); };
 const year = () => (dbAvailable ? Number(psqlTry("select public.school_year_of((now() at time zone 'Africa/Johannesburg')::date)").out.split('\n').pop()) : 2026);
 
 tc('TC-071', { persona: 'P1', title: 'confirm_enrolment refuses a subject from another grade (22023) and writes nothing', where: 'migration 20261203130000:confirm_enrolment', skip: noDb }, () => {
@@ -138,16 +146,21 @@ tc('TC-074', { persona: 'P1', title: 'RLS: a learner reads only their own enrolm
   expect(/row-level security|permission denied/.test(w.error || ''), true, `direct insert: "${w.error?.split('\n')[0]}"`);
 });
 
-tc('TC-075', { persona: 'P1', title: 'backfill: every Grade 10-12 learner active in 2026 has a 2026 enrolment (0039 Consequences)', bug: 'B18', where: 'migration 20261203130000 backfill (school_year_of(created_at))', skip: noDb }, () => {
-  // The two backfill statements of the migration, re-run on learners created in 2025 and 2026.
+tc('TC-075', { persona: 'P1', title: 'backfill: every Grade 10-12 learner active in 2026 has a 2026 enrolment (0039 Consequences)', bug: 'B18', where: `migration ${B18_MIGRATION} (corrects 20261203130000's backfill)`, skip: noDb }, () => {
+  // Production order: 20261203130000's backfill runs first (as on the day it is applied), then the fix.
+  // A joined 2026; B joined June 2025 and practised in 2026 (still Grade 11); C joined in 2025 and was
+  // last active in 2025, so their grade is 2025's and the 2026 row is left to the rollover (B15).
   const r = psqlTry(`${SEED} update public.students set created_at = '2025-06-01T08:00:00Z' where id = '${STUDENT_B}';
-    insert into public.enrolments (student_id, academic_year, grade, grade_id, passed, confirmed_at, source)
-    select s.id, public.school_year_of((s.created_at at time zone 'Africa/Johannesburg')::date), coalesce(g.grade_number, s.grade), coalesce(s.grade_id, gn.id), null, now(), 'backfill'
-    from public.students s left join public.grades g on g.id = s.grade_id left join public.grades gn on gn.grade_number = s.grade
-    where coalesce(g.grade_number, s.grade) between 10 and 12 and public.school_year_of((s.created_at at time zone 'Africa/Johannesburg')::date) is not null
-    on conflict (student_id, academic_year) do nothing;
-    select string_agg(full_name || '=' || academic_year, ', ' order by full_name) from public.enrolments join public.students on students.id = enrolments.student_id`);
-  expect(r.out.split('\n').pop(), 'Learner A=2026, Learner B=2026', 'enrolment year per learner (B joined 2025, still Grade 11 in 2026)');
+    insert into auth.users (id, email) values ('${USER_C}', 'c@example.test');
+    insert into public.students (id, auth_user_id, full_name, grade, grade_id, created_at) values ('${STUDENT_C}', '${USER_C}', 'Learner C', 10, '20000000-0000-4000-8000-000000000010', '2025-03-01T08:00:00Z');
+    insert into public.quiz_attempts (student_id, score, total_questions, completed_at) values ('${STUDENT_B}', 7, 10, '2026-05-04T15:00:00Z'), ('${STUDENT_C}', 7, 10, '2025-09-01T15:00:00Z');
+    insert into public.student_subjects (student_id, subject_id) values ('${STUDENT_B}', '30000000-0000-4000-8000-000000001101');
+    ${migrationSection('20261203130000_enrolments_and_report_prompts.sql', '-- Backfill:', '-- Reports uploaded before this migration')}
+    ${migrationSql(B18_MIGRATION)}
+    select string_agg(full_name || '=' || academic_year || '/' || (select count(*) from public.enrolment_subjects es where es.student_id = e.student_id and es.academic_year = e.academic_year), ', ' order by full_name, academic_year)
+    from public.enrolments e join public.students on students.id = e.student_id`);
+  given(!r.error, `SQL ran: ${r.error?.split('\n')[0]}`);
+  expect(r.out.split('\n').pop(), 'Learner A=2026/0, Learner B=2026/1, Learner C=2025/0', 'enrolment year/subjects per learner (B joined 2025, practised in 2026, still Grade 11)');
 });
 
 tc('TC-076', { persona: 'P2', title: 'no enrolment rows: asked if joined before learners_start, not if joined after', where: 'lib/school-progress.ts:rolloverPrompt' }, () => {
