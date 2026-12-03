@@ -368,3 +368,10 @@ test('the home festive card follows the repeating switch', async () => {
   assert.match(card, /repeating \? `Your Grade \$\{grade\} catch-up plan`/);
   assert.match(await readSource('app/page.tsx'), /repeating=\{festiveRepeating\}/);
 });
+
+test('"Year-end exams done" is provisional when the year-end exam window is unverified (B10)', async () => {
+  const { calendarStatus } = await import('../lib/school-calendar.ts');
+  // 2026: the year is verified, the Grades 10-11 window (2-27 Nov) is not; the NSC window is.
+  assert.equal(calendarStatus(11, new Date('2026-11-28T10:00:00+02:00'))?.label, 'Year-end exams done · school closes 9 Dec (provisional)');
+  assert.equal(calendarStatus(12, new Date('2026-11-28T10:00:00+02:00'))?.label, 'Year-end exams done · school closes 9 Dec');
+});

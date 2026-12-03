@@ -368,12 +368,17 @@ export function yearEndExamsDone(
   today = new Date(),
   windows: Array<Pick<YearEndWindow, 'kind' | 'grades' | 'end_date'>> = YEAR_END_WINDOWS,
 ): boolean {
-  if (grade == null) return false;
+  return !!finishedYearEndWindow(grade, today, windows);
+}
+
+/** The grade's year-end exam window of the current school year once it has ended, else null. */
+function finishedYearEndWindow<W extends Pick<YearEndWindow, 'kind' | 'grades' | 'end_date'>>(grade: number | null | undefined, today: Date, windows: W[]): W | null {
+  if (grade == null) return null;
   const year = schoolYear(today);
-  if (!year) return false;
+  if (!year) return null;
   const kind = grade === 12 ? 'nsc_final' : 'year_end';
   const t = startOfDay(today).getTime();
-  return windows.some((w) => w.kind === kind && w.grades.includes(grade) && Number(w.end_date.slice(0, 4)) === year.year && t > toDate(w.end_date).getTime());
+  return windows.find((w) => w.kind === kind && w.grades.includes(grade) && Number(w.end_date.slice(0, 4)) === year.year && t > toDate(w.end_date).getTime()) ?? null;
 }
 
 /** The term that starts the day after a break ends (Term 1 when the break runs into January). */
@@ -446,12 +451,14 @@ function rawCalendarStatus(grade: number | null | undefined, today: Date): Calen
     };
   }
   const year = schoolYear(today);
-  if (year && yearEndExamsDone(grade, today) && startOfDay(today).getTime() <= toDate(year.learners_end).getTime()) {
+  const exams = finishedYearEndWindow(grade, today, YEAR_END_WINDOWS);
+  if (year && exams && startOfDay(today).getTime() <= toDate(year.learners_end).getTime()) {
     return {
       kind: 'exams_done',
       label: `Year-end exams done · school closes ${formatShortDay(year.learners_end)}`,
       sentence: `Year-end exams done · school closes ${formatDay(year.learners_end)}`,
-      verified: year.verified,
+      // The exam window's dates decide when this shows, so an unchecked window makes it provisional.
+      verified: exams.verified && year.verified,
     };
   }
   return null;

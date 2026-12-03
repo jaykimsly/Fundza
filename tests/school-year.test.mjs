@@ -310,7 +310,8 @@ test('2024/25 year-end break', () => {
   assert.match(calendarStatus(11, day('2024-12-20')).sentence, /^Year-end school holidays until 14 January · Term 1 starts 15 January/);
   assert.equal(calendarStatus(11, day('2024-12-27')).kind, 'school_holidays', '27 Dec 2024 was not a public holiday');
   assert.equal(yearEndExamsDone(10, day('2024-12-02')), true);
-  assert.match(calendarStatus(10, day('2024-12-02')).label, /^Year-end exams done · school closes 11 Dec$/);
+  // The 2024 Grades 10-11 exam window is not checked against a gazette (B10).
+  assert.equal(calendarStatus(10, day('2024-12-02')).label, 'Year-end exams done · school closes 11 Dec (provisional)');
 });
 
 test('2025/26 year-end break runs into the 2026 school year', () => {
