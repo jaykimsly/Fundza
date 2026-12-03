@@ -42,6 +42,49 @@ export function practisedToday(days: Set<string>, today = new Date()) {
   return days.has(dayKey(today));
 }
 
+/** Monday of the week a day falls in (weeks run Monday to Sunday, like the Progress calendar). */
+export function weekStart(today = new Date()) {
+  const d = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return d;
+}
+
+/** Days practised in the week of `today`, Monday up to and including today. */
+export function practiceDaysThisWeek(days: Set<string>, today = new Date()) {
+  const cursor = weekStart(today);
+  let count = 0;
+  for (let i = 0; i < 7 && cursor <= today; i++, cursor.setDate(cursor.getDate() + 1)) if (days.has(dayKey(cursor))) count += 1;
+  return count;
+}
+
+/** Days practised in the whole week before the week of `today`. */
+export function practiceDaysLastWeek(days: Set<string>, today = new Date()) {
+  const sunday = weekStart(today);
+  sunday.setDate(sunday.getDate() - 1);
+  return practiceDaysThisWeek(days, sunday);
+}
+
+/** Practice days and completed quizzes in the month of `today`. */
+export function monthPractice(attempts: QuizAttempt[], days: Set<string>, today = new Date()) {
+  const prefix = dayKey(today).slice(0, 8);
+  return {
+    days: [...days].filter((k) => k.startsWith(prefix)).length,
+    quizzes: attempts.filter((a) => a.completed_at && dayKey(new Date(a.completed_at)).startsWith(prefix)).length,
+  };
+}
+
+/**
+ * The Monday-first calendar for the month of `today`: from the Monday on or before the 1st to the
+ * Sunday on or after the last day, so 4 to 6 whole weeks and no day of the month is left out.
+ */
+export function monthGrid(today = new Date()) {
+  const first = new Date(today.getFullYear(), today.getMonth(), 1);
+  const last = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+  const start = weekStart(first);
+  const cells = Math.ceil(((first.getDay() + 6) % 7 + last.getDate()) / 7) * 7;
+  return Array.from({ length: cells }, (_, i) => { const d = new Date(start); d.setDate(start.getDate() + i); return d; });
+}
+
 /** Rows a Supabase API request returns at most (`max_rows` in supabase/config.toml; a test keeps them equal). */
 export const API_MAX_ROWS = 1000;
 

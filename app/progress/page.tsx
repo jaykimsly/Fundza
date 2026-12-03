@@ -6,19 +6,11 @@ import { useRouter } from 'next/navigation';
 import AppLoader from '@/components/AppLoader';
 import { FundzaBadge, FundzaButton, FundzaCard, Metric, ProgressRing } from '@/components/Phase14Primitives';
 import { calculateAps, getCurrentStudent, getLevel, StudentSubjectWithCatalog } from '@/lib/student-data';
-import { dayKey, practiceDays, type QuizAttempt } from '@/lib/quest';
+import { dayKey, monthGrid, monthPractice, practiceDays, practiceDaysLastWeek, practiceDaysThisWeek, type QuizAttempt } from '@/lib/quest';
 import { supabase } from '@/lib/supabase';
 import { loadAllAttempts } from '@/lib/quest-data';
 
 interface ProgressRow { topic_id: string | null; attempts: number | null; correct_answers: number | null; percentage: number | null; mastery_level: string | null; last_attempted: string | null; best_percentage: number | null; average_percentage: number | null; }
-
-function monthGrid(today: Date) {
-  const first = new Date(today.getFullYear(), today.getMonth(), 1);
-  const offset = (first.getDay() + 6) % 7; // Monday first
-  const start = new Date(first);
-  start.setDate(first.getDate() - offset);
-  return Array.from({ length: 35 }, (_, i) => { const d = new Date(start); d.setDate(start.getDate() + i); return d; });
-}
 
 function gapLabel(current: number, target: number) {
   if (!current) return { text: 'No mark yet', tone: 'warning' as const };
@@ -77,7 +69,10 @@ export default function ProgressPage() {
   const onTarget = marked.filter(s => Number(s.current_percentage || 0) >= Number(s.target_percentage || 0)).length;
   const needsWork = progress.filter(row => Number(row.percentage || 0) < 60).slice(0, 5);
   const days = useMemo(() => practiceDays(attempts), [attempts]);
-  const quizzesDone = attempts.filter(a => a.completed_at).length;
+  // The calendar shows this month, so its counts are this month's; the week figure is Monday to today.
+  const month = monthPractice(attempts, days, today);
+  const thisWeek = practiceDaysThisWeek(days, today);
+  const lastWeek = practiceDaysLastWeek(days, today);
   const questionsAnswered = attempts.reduce((sum, a) => sum + Number(a.total_questions || 0), 0);
   const accuracy = questionsAnswered ? Math.round((attempts.reduce((sum, a) => sum + Number(a.score || 0), 0) / questionsAnswered) * 100) : 0;
 
@@ -94,7 +89,7 @@ export default function ProgressPage() {
       <section className="fd-topic-layout">
         <FundzaCard className="fd-panel fd-progress-weak-card"><div className="fd-panel-heading"><div><p className="fd-kicker">NEEDS WORK</p><h2>Topics to revisit</h2></div><FundzaBadge tone={needsWork.length ? 'danger' : 'success'}>{needsWork.length ? `${needsWork.length} to review` : 'None yet'}</FundzaBadge></div>{needsWork.length ? needsWork.map(row => <Link className="fd-weak-row" key={row.topic_id || `${row.last_attempted}-${row.percentage}`} href={row.topic_id ? `/quiz?topic=${encodeURIComponent(row.topic_id)}` : '/quiz'}><strong>{row.topic_id ? topicNames[row.topic_id] || 'Curriculum topic' : 'General practice'}</strong><span>{Number(row.percentage || 0)}%</span></Link>) : <div className="fd-empty-card"><h3>Nothing to flag yet</h3><p>As you practise, topics you score under 60% on will show here.</p></div>}</FundzaCard>
 
-        <FundzaCard className="fd-panel"><div className="fd-panel-heading"><div><p className="fd-kicker">PRACTICE HISTORY</p><h2>{today.toLocaleDateString('en-ZA', { month: 'long', year: 'numeric' })}</h2><p>{quizzesDone} quiz{quizzesDone === 1 ? '' : 'zes'} completed · {days.size} day{days.size === 1 ? '' : 's'} practised</p></div></div>
+        <FundzaCard className="fd-panel"><div className="fd-panel-heading"><div><p className="fd-kicker">PRACTICE HISTORY</p><h2>{today.toLocaleDateString('en-ZA', { month: 'long', year: 'numeric' })}</h2><p>This week: {thisWeek} of 7 days practised (last week {lastWeek}) · This month: {month.days} day{month.days === 1 ? '' : 's'}, {month.quizzes} quiz{month.quizzes === 1 ? '' : 'zes'}</p></div></div>
           <div className="fd-cal" role="grid" aria-label="Days you practised this month">
             {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => <span key={`${d}${i}`} className="fd-cal-head">{d}</span>)}
             {monthGrid(today).map((d) => { const key = dayKey(d); const classes = ['fd-cal-day', d.getMonth() !== today.getMonth() ? 'is-muted' : '', days.has(key) ? 'is-practised' : '', key === dayKey(today) ? 'is-today' : ''].filter(Boolean).join(' '); return <span key={key} className={classes}>{d.getDate()}</span>; })}
