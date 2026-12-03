@@ -109,11 +109,14 @@ insert into public.public_holidays (date, name, observed_date, source, source_ur
 on conflict (date) do update set name = excluded.name, observed_date = excluded.observed_date,
   source = excluded.source, source_url = excluded.source_url, verified = excluded.verified;
 
--- 2026 Term 4: the gazette confirms learners finish on 9 December (educators on 11 December).
-update public.school_terms
-  set source = 'DBE 2026 Calendar for Public Schools, Government Notice 5901, Government Gazette 52177 (learners 6 Oct – 9 Dec; educators until 11 Dec)',
-      end_date = '2026-12-09', verified = true
-  where year = 2026 and term = 4;
+-- 2026 terms from the gazette. Term 4: learners finish on 9 December (educators on 11 December),
+-- which confirms the earlier unverified row. Terms 1-3 let term breaks name the term that follows.
+insert into public.school_terms (year, term, start_date, end_date, source, verified) values
+  (2026, 1, '2026-01-14', '2026-03-27', 'DBE 2026 Calendar for Public Schools, Government Notice 5901, Government Gazette 52177', true),
+  (2026, 2, '2026-04-08', '2026-06-26', 'DBE 2026 Calendar for Public Schools, Government Notice 5901, Government Gazette 52177', true),
+  (2026, 3, '2026-07-21', '2026-09-23', 'DBE 2026 Calendar for Public Schools, Government Notice 5901, Government Gazette 52177', true),
+  (2026, 4, '2026-10-06', '2026-12-09', 'DBE 2026 Calendar for Public Schools, Government Notice 5901, Government Gazette 52177 (learners finish 9 Dec; educators 11 Dec)', true)
+on conflict (year, term) do update set start_date = excluded.start_date, end_date = excluded.end_date, source = excluded.source, verified = excluded.verified;
 
 -- Grades 10 and 11 need a 2027 year-end window so "Year-end exams done" also works next year.
 insert into public.assessment_windows (id, name, short_name, kind, grades, start_date, end_date, scope, source, source_url, verified) values
