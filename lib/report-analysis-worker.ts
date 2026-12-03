@@ -53,3 +53,16 @@ export async function processAnalysisJobWithRetries(jobId: string, budgetMs = 24
     await sleep(waitMs);
   }
 }
+
+/** Picks up to `limit` due or stalled jobs, oldest first, and processes them one by one. */
+export async function processClaimableJobs(limit = 5) {
+  const { data: jobs, error } = await getSupabaseAdmin()
+    .from('analysis_jobs')
+    .select('id')
+    .or(claimableFilter())
+    .order('created_at', { ascending: true })
+    .limit(limit);
+  if (error) throw Object.assign(new Error('Could not list claimable analysis jobs'), { code: 'JOB_RECOVERY_QUERY_FAILED', cause: error });
+  for (const job of jobs || []) await processAnalysisJob(job.id);
+  return (jobs || []).map((job) => job.id as string);
+}

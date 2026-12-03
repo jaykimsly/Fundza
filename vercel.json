@@ -1,1 +1,14 @@
-{}
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "app/api/analyze/recover/route.ts": {
+      "experimentalTriggers": [{ "type": "schedule/v1beta" }]
+    }
+  },
+  "schedules": {
+    "analysis-recovery": {
+      "schedule": "*/15 * * * *",
+      "function": "api/analyze/recover"
+    }
+  }
+}
