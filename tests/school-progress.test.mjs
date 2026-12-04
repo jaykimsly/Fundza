@@ -227,6 +227,43 @@ test('plan sessions: report gaps first (weakest first), then preview topics inte
 const readSource = async (path) => (await import('node:fs/promises')).readFile(path, 'utf8');
 const ENROLMENTS_MIGRATION = 'supabase/migrations/20261203130000_enrolments_and_report_prompts.sql';
 
+/** The body of a function as the last migration that (re)defines it leaves it. */
+async function latestDefinition(name) {
+  const { readdir } = await import('node:fs/promises');
+  const files = (await readdir('supabase/migrations')).filter((f) => f.endsWith('.sql')).sort();
+  let body = '';
+  for (const file of files) {
+    const sql = await readSource(`supabase/migrations/${file}`);
+    for (const m of sql.matchAll(new RegExp(`create or replace function public\\.${name}\\b[\\s\\S]*?\\n\\$\\$;`, 'g'))) body = m[0];
+  }
+  return body;
+}
+
+// Migrations already applied to production (2026-12-03). Supabase never re-runs an applied file,
+// so an edit here would silently never reach production: change behaviour in a new migration.
+const APPLIED_MIGRATIONS = {
+  '20260908213300_remote_baseline.sql': 'e288676ada3b05a9',
+  '20260908213301_remote_storage_baseline.sql': '021eabb31df6dcd2',
+  '20261109120000_harden_v2_security.sql': '20b813db01afe332',
+  '20261109120100_fix_analysis_job_statuses.sql': '7725110120f45bad',
+  '20261109120200_students_auth_user_unique.sql': 'bac0179054c156f6',
+  '20261109120300_students_unlisted_school.sql': '2cadb40e983e0f88',
+  '20261109120400_students_theme.sql': '62e644dd5b3c1cd1',
+  '20261109120500_schools_district_no_default.sql': 'f76a1ed4754b19ec',
+  '20261109120600_national_school_catalogue.sql': 'c7862d5c4bad229d',
+  '20261109120700_assessment_calendar_rewrites_alerts.sql': '10b7763ee5ce33ee',
+  '20261203120000_school_year_calendar.sql': '3aff5689871f7c8d',
+  '20261203130000_enrolments_and_report_prompts.sql': '402ce25e6f5727c1',
+};
+
+test('migrations already applied to production are never edited', async () => {
+  const { createHash } = await import('node:crypto');
+  for (const [file, hash] of Object.entries(APPLIED_MIGRATIONS)) {
+    const sha = createHash('sha256').update(await readSource(`supabase/migrations/${file}`)).digest('hex').slice(0, 16);
+    assert.equal(sha, hash, `${file} changed after it was applied; put the change in a new migration`);
+  }
+});
+
 test('learners only read enrolments; writes go through confirm_enrolment and answer_rollover', async () => {
   const sql = await readSource(ENROLMENTS_MIGRATION);
   for (const table of ['enrolments', 'enrolment_subjects']) {
@@ -251,8 +288,7 @@ test('the closing-day Term 4 reminder is not written ahead of its date as a seco
 });
 
 test('confirm_enrolment accepts the current school year, next year only from setup or profile in Term 4, and at least MIN_SUBJECTS subjects', async () => {
-  const sql = await readSource(ENROLMENTS_MIGRATION);
-  const body = /create or replace function public\.confirm_enrolment[\s\S]*?\n\$\$;/.exec(sql)?.[0] ?? '';
+  const body = await latestDefinition('confirm_enrolment');
   assert.match(body, /v_current integer := public\.school_year_of\(/);
   assert.match(body, /if p_year = v_current \+ 1 then[\s\S]*p_source not in \('setup', 'profile'\)[\s\S]*term = 4 and start_date <= v_today/);
   assert.match(body, /elsif p_year is distinct from v_current then/);
