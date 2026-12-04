@@ -101,6 +101,21 @@ export function rolloverErrorMessage(error: { message?: string | null } | null |
   return step === 'ask' ? 'We could not save your answer. Try again.' : 'We could not save your subjects. Try again.';
 }
 
+/**
+ * What the profile tells the learner when saving next year's grade fails. The database's own message is
+ * never shown: confirm_enrolment()'s known refusals get a plain explanation, anything else a "try
+ * again". Callers log the raw error.
+ */
+export function gradeYearErrorMessage(error: { message?: string | null } | null | undefined, year: number, grade?: number | null): string {
+  const message = error?.message ?? '';
+  const from = /does not follow from grade (\d+)/i.exec(message);
+  if (from) return `For ${year}, choose Grade ${from[1]} or Grade ${Number(from[1]) + 1}.`;
+  if (/from term 4|current or next school year|setup or in the profile/i.test(message)) return `You can't choose your grade for ${year} yet. Save it for this year instead.`;
+  if (/at least \d+ subjects/i.test(message)) return `Choose at least ${MIN_SUBJECTS} subjects.`;
+  if (/not offered in grade/i.test(message)) return `One of these subjects isn't offered in Grade ${grade ?? 'that grade'}. Untick it and try again.`;
+  return `We couldn't save your grade for ${year}. Try again.`;
+}
+
 /** Subject names without grade labels, case, punctuation or "HL"/"FAL" abbreviations, for matching across grades. */
 export function normaliseSubjectName(name: string) {
   return name
