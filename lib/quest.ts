@@ -17,7 +17,8 @@ export const XP_PER_CORRECT = 10;
 export const XP_PER_COMPLETED_QUIZ = 20;
 
 export function xpFromAttempts(attempts: QuizAttempt[]) {
-  return attempts.reduce((sum, a) => sum + Math.max(0, Number(a.score || 0)) * XP_PER_CORRECT + (a.completed_at ? XP_PER_COMPLETED_QUIZ : 0), 0);
+  // Only completed quizzes earn XP: a quiz left half-way earns nothing until it is finished.
+  return attempts.reduce((sum, a) => sum + (a.completed_at ? Math.max(0, Number(a.score || 0)) * XP_PER_CORRECT + XP_PER_COMPLETED_QUIZ : 0), 0);
 }
 
 /** Levels start at 0, 100, 300, 600, 1000 XP … — each level needs 100 XP more than the one before. */

@@ -42,7 +42,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [checkingLegal, setCheckingLegal] = useState(true);
   const [showNav, setShowNav] = useState(false);
-  const [learner, setLearner] = useState<{ grade: number | null; joinedAt: string | null; enrolments: EnrolmentYear[] | null } | null>(null);
+  // undefined while the profile loads (no label yet, so a matric never sees a teaching week first); null with no profile.
+  const [learner, setLearner] = useState<{ grade: number | null; joinedAt: string | null; enrolments: EnrolmentYear[] | null } | null | undefined>(undefined);
   // Whether the learner's own NSC papers are done, and on which day that was read (B7).
   const [ownPapers, setOwnPapers] = useState<{ day: string; done: boolean } | null>(null);
   const isLegalRoute = useMemo(() => pathname === '/legal' || pathname.startsWith('/legal/'), [pathname]);
@@ -82,6 +83,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           // Enrolments tell a matric who wrote this year's NSC from one who just moved up to Grade 12.
           const enrolments = await loadEnrolmentYears(supabase, data.id);
           if (!cancelled) setLearner({ grade: gradeNumber ?? data.grade ?? null, joinedAt: data.created_at ?? null, enrolments });
+        } else if (!cancelled) {
+          setLearner(null);
         }
       });
 
@@ -148,7 +151,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const matric = matricStage(learner?.grade, { today, joinedAt: learner?.joinedAt, enrolments: learner?.enrolments, papersDone });
   // Holidays and finished year-end exams replace the teaching-week label; matric stages come first.
   const calendar = calendarStatus(learner?.grade, today);
-  const termLabel = matric
+  // No label until the grade (and, for a Grade 12 in Term 4, their own papers) are known, so nobody
+  // sees a teaching week that turns into a matric stage a moment later.
+  const loadingLabel = learner === undefined || (examTerm && ownPapers?.day !== day);
+  const termLabel = loadingLabel ? ''
+    : matric
     ? matric.stage === 'results_pending'
       ? `NSC done · results in ${matric.daysToResults} day${matric.daysToResults === 1 ? '' : 's'}`
       : matric.stage === 'finished'
