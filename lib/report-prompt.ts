@@ -3,7 +3,7 @@ import type { AlertDraft } from '@/lib/alerts';
 import { ACADEMIC_YEARS, TERMS, formatShortDay } from '@/lib/school-calendar';
 import { MIGRATION_MISSING, schemaState, warnOnce } from '@/lib/schema-guard';
 import { saToday, saWallClock } from '@/lib/sa-time';
-import { reportPromptState, type Enrolment, type ReportPromptStateResult, type ReportSnooze, type ReportUpload } from '@/lib/school-progress';
+import { openReportAlertPrefix, reportPromptState, type Enrolment, type ReportPromptStateResult, type ReportSnooze, type ReportUpload } from '@/lib/school-progress';
 
 export type ReportPromptState = ReportPromptStateResult;
 
@@ -59,16 +59,17 @@ export function reportAlertDrafts({ prompt, expiredSnooze }: ReportPromptState, 
 
 
 /**
- * Mark read every unread report alert except the one for the report Fundza asks for today: a report
- * that was uploaded, or one Fundza stopped asking for (after Term 1, or the grade changed), no longer
- * needs the learner. Nothing is closed while the prompt is off (migration missing or a failed read).
- * The learner's own client may update read_at.
+ * Mark out-of-date report alerts read: every unread report_needed alert except those for the report
+ * asked for now (none while it is snoozed). Covers uploads, a Term 3 alert after closing day, a
+ * snoozed prompt, and all report alerts once Term 1 is over. Runs with the learner's own client
+ * (they may update read_at). Does nothing while the prompt is off (before the migration).
  */
-export async function closeStaleReportAlerts(supabase: SupabaseClient, studentId: string, { enabled, prompt }: ReportPromptState) {
-  if (!enabled) return;
+export async function closeStaleReportAlerts(supabase: SupabaseClient, studentId: string, state: ReportPromptState) {
+  if (!state.enabled) return;
+  const keep = openReportAlertPrefix(state);
   let query = supabase.from('learner_alerts').update({ read_at: new Date().toISOString() })
     .eq('student_id', studentId).eq('kind', 'report_needed').is('read_at', null);
-  if (prompt) query = query.not('dedupe_key', 'like', `report:${prompt.academicYear}:t${prompt.term}%`);
+  if (keep) query = query.not('dedupe_key', 'like', `${keep}%`);
   const { error } = await query;
   if (error) console.error('closing report alerts failed', error);
 }

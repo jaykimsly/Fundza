@@ -404,11 +404,15 @@ export function yearEndExamsDone(
   today = new Date(),
   windows: Array<Pick<YearEndWindow, 'kind' | 'grades' | 'end_date'>> = YEAR_END_WINDOWS,
 ): boolean {
-  return !!finishedYearEndWindow(grade, today, windows);
+  return !!yearEndWindowDone(grade, today, windows);
 }
 
-/** The grade's year-end exam window of the current school year once it has ended, else null. */
-function finishedYearEndWindow<W extends Pick<YearEndWindow, 'kind' | 'grades' | 'end_date'>>(grade: number | null | undefined, today: Date, windows: W[]): W | null {
+/** The finished year-end window behind yearEndExamsDone(), so callers can tell whether its dates are verified. */
+export function yearEndWindowDone<W extends Pick<YearEndWindow, 'kind' | 'grades' | 'end_date'> = YearEndWindow>(
+  grade: number | null | undefined,
+  today = new Date(),
+  windows: W[] = YEAR_END_WINDOWS as unknown as W[],
+): W | null {
   if (grade == null) return null;
   const year = schoolYear(today);
   if (!year) return null;
@@ -490,14 +494,14 @@ function rawCalendarStatus(grade: number | null | undefined, today: Date): Calen
     };
   }
   const year = schoolYear(today);
-  const exams = grade === 12 ? null : finishedYearEndWindow(grade, today, YEAR_END_WINDOWS);
-  if (year && exams && startOfDay(today).getTime() <= toDate(year.learners_end).getTime()) {
+  const ended = grade === 12 ? null : yearEndWindowDone(grade, today, YEAR_END_WINDOWS);
+  if (year && ended && startOfDay(today).getTime() <= toDate(year.learners_end).getTime()) {
     return {
       kind: 'exams_done',
       label: `Year-end exams done · school closes ${formatShortDay(year.learners_end)}`,
       sentence: `Year-end exams done · school closes ${formatDay(year.learners_end)}`,
-      // The exam window's dates decide when this shows, so an unchecked window makes it provisional.
-      verified: exams.verified && year.verified,
+      // Provisional when either the school year or the exam window that ended is unverified.
+      verified: year.verified && ended.verified,
     };
   }
   return null;

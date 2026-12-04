@@ -138,7 +138,9 @@ fixed B8 (`e2ff0a3`, `lib/sa-time.ts`), B9 (`2a57463`, `lib/use-today.ts`) and B
 its own fixes for those three (`94bbe88`, `ba87fa4`, `b314edf`); on the coordinator's call the second merge keeps
 PR #32's versions and drops this branch's duplicate helpers (`lib/sa-date.ts`, `examPapersLeft`), keeping only
 the South African day for quiz attempts in `lib/quest.ts` (on top of `sa-time.ts`), the two-zone extra checks and
-the harness changes. Decision 0049 (festive plan and a
+the harness changes. PR #32 then also fixed B10 (`2bfe8b3`), B11 (`83417ef`) and B12 (`c479759`) and moved the
+next-year `confirm_enrolment` into migration `20261203150000` (`89fa534`); a third merge keeps those and drops
+this branch's B10 and B11 code. Decision 0049 (festive plan and a
 failing Term 4 report) is only proposed, so TC-149 stays todo Q3.
 
 | Bug | Commit | Case now passing | What changed |
@@ -147,10 +149,12 @@ failing Term 4 report) is only proposed, so TC-149 stays todo Q3.
 | B8, B17 | PR #32 `e2ff0a3`; this branch `94bbe88` (extra checks, quest days), merge | X-B8, X-B17 (each in a UTC and an SAST process) | PR #32's `saWallClock`/`saToday` give the server the South African day, and `getExamDates`' from-date now uses it (B17). This branch adds: quiz attempts count on their South African day (`lib/quest.ts`), sign-up instants compared as SA days, and both extra checks run in UTC and SAST. |
 | B7 | PR #32 `675faa7` | TC-044 | `ownPapersDone` in `lib/school-calendar.ts`, used by the home page and AppShell. |
 | B9 | PR #32 `2a57463` | TC-183 | `lib/use-today.ts:useToday` moves on at midnight and when the tab is shown or focused; home, Progress and AppShell use it. |
-| B10 | `7d6d289` | TC-018 | "Year-end exams done" takes the exam window's `verified` flag (and the year's). |
-| B11 | `1b18a2d` | TC-131 | `closeStaleReportAlerts` closes every unread report alert except the current prompt's, and nothing while the prompt is off. |
+| B10 | PR #32 `2bfe8b3` | TC-018 | `yearEndWindowDone`: "Year-end exams done" is provisional when the exam window or the year is unverified. This branch's `7d6d289` was dropped in the third merge; its B14 rule (never for Grade 12) stays. |
+| B11 | PR #32 `83417ef` | TC-131 | `closeStaleReportAlerts` with `openReportAlertPrefix`: every unread report alert except the one asked for now (none while snoozed). This branch's `1b18a2d` was dropped in the third merge. |
+| B12 | PR #32 `c479759` | TC-101 | Uploads without `academic_year` count under the backfill's year (`reportAcademicYear`). |
+| Next-year `confirm_enrolment` | PR #32 `89fa534` | TC-077 | Moved from `20261203130000` into its own migration `20261203150000`; this branch's backfill fix was renumbered to `20261203155000` to keep timestamps unique and in order. |
 | B14 | `9353f78` | TC-045 | `calendarStatus` never says "Year-end exams done" to Grade 12: writers get the matric stage, so only non-writers saw it. |
-| B18 | `b4f65e5` | TC-075 | New migration `20261203150000`: the backfill year is the school year of the latest sign-up, quiz or report upload (capped at today's). `20261203130000` is not edited. |
+| B18 | `b4f65e5` | TC-075 | New migration `20261203155000`: the backfill year is the school year of the latest sign-up, quiz or report upload (capped at today's). `20261203130000` is not edited. |
 | B16 (uploader) | `01a3f8e` | TC-118 | `defaultUploadTerm`: Term 3 during Term 4 until closing day. |
 | B16 (change answer) | `fd569da` | TC-080 | New migration `20261203160000`: `withdraw_rollover_answer(p_year)`, a checked RPC; the dialog calls it. |
 | B15 | `be21d6c` | TC-079 | New migration `20261203170000`: `answer_missed_year()`. Each missed year is asked first, oldest first, and saved confirmed with no subjects; then this year as before. |
@@ -167,7 +171,7 @@ failing Term 4 report) is only proposed, so TC-149 stays todo Q3.
 | Todo | 4 | 4 | **2** (TC-078 Q1, TC-149 Q3) |
 | Errors | 0 | 3 (harness out of date) | 0 |
 | Extra checks (X-B8, X-B17) | 2 failed | 2 failed | **2 passed** |
-| `npm test` | 124 passed | 124 passed | **143 passed** (after merging PR #32's latest) |
+| `npm test` | 124 passed | 124 passed | **151 passed** (after the third merge of PR #32) |
 
 TC-078 (Q1) stays todo: decision 0047 now asks at setup which year the grade is for, and E9 answers "2026", so
 the observed question is the expected one; the case was left for the owner to close.
@@ -187,7 +191,7 @@ the observed question is the expected one; the case was left for the owner to cl
 - **B18:** a new migration rather than editing `20261203130000`; the year is the school year of the learner's
   latest sign-up, quiz or report upload, never later than today's. If it is applied after 13 Jan 2027, a
   learner who practised in January before rolling over would get the new year with last year's grade.
-- **B10:** the label is provisional if either the exam window or the academic year is unverified.
+- **B10:** PR #32's rule (provisional if either the exam window or the academic year is unverified).
 - **B14:** no Grade 12 ever gets "Year-end exams done".
 - **0050 matric done:** "below the pass mark" is Home Language under 40% or another examined subject under 30%
   (Life Orientation excluded); the stage lasts until the learner is enrolled in Grade 12 again.

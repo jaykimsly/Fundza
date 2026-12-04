@@ -216,8 +216,10 @@ export function reportPrompt({
   }
   if (!ask || (ask.grade !== 10 && ask.grade !== 11)) return null;
 
+  // A job without academic_year (none should remain after the migration's backfill) is filed by the
+  // same rule as the backfill and /api/analyze: reportAcademicYear on its upload day.
   const uploaded = uploads.some((u) => {
-    const y = u.academic_year ?? (u.created_at ? Number(saToday(new Date(u.created_at)).slice(0, 4)) : null);
+    const y = u.academic_year ?? (u.created_at ? reportAcademicYear(u.term, new Date(u.created_at), years, terms) : null);
     return y === ask.academicYear && termOf(u.term) === ask.term;
   });
   if (uploaded) return null;
@@ -248,7 +250,8 @@ export function snoozeUntil(now = new Date()) {
 export function reportAcademicYear(term: string | null | undefined, today: Date, years: AcademicYear[], terms: Term[]) {
   const year = yearOf(today, years);
   const calendarYear = today.getFullYear();
-  if (!year) return calendarYear;
+  // Before the first seeded year: a Term 4 report sent in January to March is last year's (as the SQL backfill).
+  if (!year) return isTerm4Label(term) && today.getMonth() <= 2 ? calendarYear - 1 : calendarYear;
   if (!isTerm4Label(term)) return year.year;
   const term1 = terms.find((x) => x.year === year.year && x.term === 1);
   return term1 && startOfDay(today).getTime() <= toDate(term1.end).getTime() ? year.year - 1 : year.year;
@@ -423,4 +426,14 @@ export function reportPromptState(
     ? snoozes.find((s) => s.academic_year === prompt.academicYear && s.term === prompt.term)?.snoozed_until ?? null
     : null;
   return { enabled: true, prompt, uploaded, expiredSnooze };
+}
+
+/**
+ * The dedupe-key prefix of report alerts that should stay unread: the report asked for now, unless
+ * it is snoozed. Every other report alert is out of date (uploaded, no longer asked for, or snoozed)
+ * and is marked read. Null: keep none.
+ */
+export function openReportAlertPrefix(state: Pick<ReportPromptStateResult, 'prompt'>): string | null {
+  const p = state.prompt;
+  return p && !p.snoozedUntil ? `report:${p.academicYear}:t${p.term}` : null;
 }

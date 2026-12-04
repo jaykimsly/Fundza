@@ -310,7 +310,7 @@ test('2024/25 year-end break', () => {
   assert.match(calendarStatus(11, day('2024-12-20')).sentence, /^Year-end school holidays until 14 January · Term 1 starts 15 January/);
   assert.equal(calendarStatus(11, day('2024-12-27')).kind, 'school_holidays', '27 Dec 2024 was not a public holiday');
   assert.equal(yearEndExamsDone(10, day('2024-12-02')), true);
-  // The 2024 Grades 10-11 exam window is not checked against a gazette (B10).
+  // The 2024 Grade 10-11 window is unverified, so the label is provisional (B10).
   assert.equal(calendarStatus(10, day('2024-12-02')).label, 'Year-end exams done · school closes 11 Dec (provisional)');
 });
 
@@ -336,4 +336,27 @@ test('the uploader starts on Term 3 during Term 4 and on Term 4 on closing day (
   assert.equal(defaultUploadTerm(day('2026-12-09')), 'Term 4');
   assert.equal(defaultUploadTerm(day('2026-08-03')), 'Term 3');
   assert.equal(defaultUploadTerm(day('2026-12-15')), 'Final Exam');
+});
+
+// --- Exams-done label follows the exam window's verification (B10) ---------------------------
+
+test('Grades 10-11: "Year-end exams done" is provisional while their exam window is unverified', () => {
+  const s = calendarStatus(11, day('2026-12-03'));
+  assert.equal(s.kind, 'exams_done');
+  assert.equal(s.verified, false);
+  assert.equal(s.label, 'Year-end exams done · school closes 9 Dec (provisional)');
+  assert.equal(s.sentence, 'Year-end exams done · school closes 9 December (provisional)');
+});
+
+test('Grade 12: no "Year-end exams done" label; writers get the matric stage instead (B14)', () => {
+  assert.equal(calendarStatus(12, day('2026-12-03')), null);
+});
+
+test('yearEndWindowDone returns the window that ended, or null', async () => {
+  const { yearEndWindowDone } = await import('../lib/school-calendar.ts');
+  assert.equal(yearEndWindowDone(10, day('2026-12-03'))?.id, 'year-end-2026');
+  assert.equal(yearEndWindowDone(12, day('2026-12-03'))?.id, 'nsc-2026');
+  assert.equal(yearEndWindowDone(10, day('2026-11-27')), null);
+  assert.equal(yearEndWindowDone(null, day('2026-12-03')), null);
+  assert.equal(yearEndWindowDone(10, day('2026-12-03'), []), null);
 });

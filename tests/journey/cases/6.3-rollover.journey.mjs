@@ -108,7 +108,7 @@ const subjectsJson = (ids) => `'${JSON.stringify(ids.map((id) => ({ subject_id: 
 const MORE11 = `insert into public.subjects_catalog (id, name, code, grade_id) select ('30000000-0000-4000-8000-00000000110' || n)::uuid, 'Subject ' || n, 'S' || n, '20000000-0000-4000-8000-000000000011' from generate_series(3, 6) n;`;
 const SIX11 = [...CAT11, ...[3, 4, 5, 6].map((n) => `30000000-0000-4000-8000-00000000110${n}`)];
 // The local database runs on the real clock, so the current school year comes from it.
-const B18_MIGRATION = '20261203150000_enrolment_backfill_active_year.sql';
+const B18_MIGRATION = '20261203155000_enrolment_backfill_active_year.sql';
 const USER_C = '00000000-0000-4000-8000-00000000000c';
 const STUDENT_C = '10000000-0000-4000-8000-00000000000c';
 const migrationSql = (file) => readFileSync(path.join(ROOT, 'supabase/migrations', file), 'utf8');
