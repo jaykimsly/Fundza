@@ -293,6 +293,16 @@ export function festiveReportResult(report: { term: string | null } | null, subj
 }
 
 /**
+ * A note for "Did you pass to Grade N+1?" when last year's Term 4 report is below the promotion rule:
+ * the same wording as the festive plan (decision 0049), never called a fail and never the official
+ * result, and the learner still chooses. Null for a pass or when Fundza cannot tell.
+ */
+export function rolloverReportNote({ grade, result }: { grade: number; result: FestiveReportResult }): string | null {
+  if (result !== 'below_pass') return null;
+  return `Your Grade ${grade} Term 4 marks in Fundza are below the promotion rule (40% in a Home Language and two more subjects, 30% in three more). This is not your official result: your school decides.`;
+}
+
+/**
  * The festive plan's note about passing, and its switch. Until a Term 4 report shows a pass the plan
  * assumes one and offers "repeating" (decision 0039). A report below the promotion rule says so,
  * without calling it a fail, and leads with the switch. A learner who chose "repeating" can always
