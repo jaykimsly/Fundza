@@ -142,7 +142,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const termLabel = matric
     ? matric.stage === 'results_pending'
       ? `NSC done · results in ${matric.daysToResults} day${matric.daysToResults === 1 ? '' : 's'}`
-      : `NSC results out · re-marks until ${formatDay(matric.remarkClose)}`
+      : matric.stage === 'finished'
+        ? `NSC ${matric.examYear} completed`
+        : `NSC results out · re-marks until ${formatDay(matric.remarkClose)}`
     : calendar ? calendar.label
     : term ? `Term ${term.term} · Week ${Math.min(term.week, term.weeks)} of ${term.weeks}` : upcoming ? `Holidays · Term ${upcoming.term} starts ${formatShortDay(upcoming.start)}` : 'Keep your streak going';
   const todayLabel = today.toLocaleDateString('en-ZA', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -171,8 +173,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             <strong>{termLabel}</strong>
             {matric ? (
               <>
-                <p>{matric.stage === 'results_pending' ? `You've finished writing. Results come out on ${formatDay(matric.released)}.` : 'Add your NSC results to see your final APS.'}</p>
-                <Link href={matric.stage === 'results_pending' ? '/progress' : '/upload'}><AppIcon name="bolt" size={14} /> {matric.stage === 'results_pending' ? 'Check your APS' : 'Add your results'}</Link>
+                <p>{matric.stage === 'results_pending' ? `You've finished writing. Results come out on ${formatDay(matric.released)}.` : matric.stage === 'finished' ? 'Rewrites (supplementary exams) are in May/June.' : 'Add your NSC results to see your final APS.'}</p>
+                {matric.stage === 'finished'
+                  ? <Link href="/profile#rewrites"><AppIcon name="bolt" size={14} /> Rewrite options</Link>
+                  : <Link href={matric.stage === 'results_pending' ? '/progress' : '/upload'}><AppIcon name="bolt" size={14} /> {matric.stage === 'results_pending' ? 'Check your APS' : 'Add your results'}</Link>}
               </>
             ) : (
               <>

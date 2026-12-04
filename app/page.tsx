@@ -156,6 +156,22 @@ export default function Dashboard() {
       done: false,
     },
     optionalPractice,
+  ] : matric.stage === 'finished' ? [
+    {
+      title: 'Add your NSC results if you haven\u2019t yet',
+      sub: 'Your statement of results gives your final APS',
+      href: '/upload',
+      xp: 80,
+      done: false,
+    },
+    {
+      title: 'Plan a rewrite if a subject needs one',
+      sub: 'Supplementary exams are in May/June · register with your school or district',
+      href: '/profile#rewrites',
+      xp: 0,
+      done: false,
+    },
+    optionalPractice,
   ] : [
     {
       title: 'Add your NSC results',
@@ -229,7 +245,7 @@ export default function Dashboard() {
         <div>
           <p className="fd-section-label">Grade {grade ?? '–'}{schoolName ? ` · ${schoolName}` : ''}</p>
           <h1>Welcome back, {firstName}</h1>
-          <p>{matric ? `NSC ${matric.examYear} finished. ${matric.stage === 'results_pending' ? 'Here\u2019s what to do while you wait.' : 'Your results are out.'}` : <>{calendar ? `${calendar.sentence}. ` : term ? `Term ${term.term}, week ${term.week} · ${termLabel}. ` : ''}Here&apos;s your mission for today.</>}</p>
+          <p>{matric ? (matric.stage === 'finished' ? `NSC ${matric.examYear} completed. Here\u2019s what\u2019s next.` : `NSC ${matric.examYear} finished. ${matric.stage === 'results_pending' ? 'Here\u2019s what to do while you wait.' : 'Your results are out.'}`) : <>{calendar ? `${calendar.sentence}. ` : term ? `Term ${term.term}, week ${term.week} · ${termLabel}. ` : ''}Here&apos;s your mission for today.</>}</p>
         </div>
       </header>
 
@@ -244,8 +260,8 @@ export default function Dashboard() {
               <span className="fd-mission-tag"><AppIcon name="target" size={14} /> Today&apos;s mission</span>
               <span className="fd-mission-tag"><AppIcon name="bolt" size={14} /> {quests.reduce((s, q) => s + q.xp, 0)} XP available</span>
             </div>
-            <h2 id="mission-title">{matric ? (matric.stage === 'results_pending' ? `You've finished writing. Results come out on ${formatDay(matric.released)}.` : 'Your NSC results are out.') : examMode ? (bosses[0]?.status === 'live' ? `Final exams: ${bosses[0].days} days to go. Stay sharp.` : 'Exam season. Stay sharp.') : focusName ? `Close the gap in ${focusName}.` : 'Start your first study streak.'}</h2>
-            <p>{matric ? (matric.stage === 'results_pending' ? `${matric.daysToResults} day${matric.daysToResults === 1 ? '' : 's'} to go${matric.verified ? '' : ' (date not yet confirmed by the DBE)'}. While you wait, check your APS and know your options.` : `Add them to see your final APS, and decide on re-marks before ${formatDay(matric.remarkClose)}.`) : 'Finish all three quests to earn your XP and keep your streak alive.'}</p>
+            <h2 id="mission-title">{matric ? (matric.stage === 'results_pending' ? `You've finished writing. Results come out on ${formatDay(matric.released)}.` : matric.stage === 'finished' ? 'You\u2019ve finished matric.' : 'Your NSC results are out.') : examMode ? (bosses[0]?.status === 'live' ? `Final exams: ${bosses[0].days} days to go. Stay sharp.` : 'Exam season. Stay sharp.') : focusName ? `Close the gap in ${focusName}.` : 'Start your first study streak.'}</h2>
+            <p>{matric ? (matric.stage === 'results_pending' ? `${matric.daysToResults} day${matric.daysToResults === 1 ? '' : 's'} to go${matric.verified ? '' : ' (date not yet confirmed by the DBE)'}. While you wait, check your APS and know your options.` : matric.stage === 'finished' ? 'Your NSC results are your final school marks. Practice stays open if you are preparing to rewrite a subject.' : `Add them to see your final APS, and decide on re-marks before ${formatDay(matric.remarkClose)}.`) : 'Finish all three quests to earn your XP and keep your streak alive.'}</p>
             <div className="fd-mquest-list">
               {quests.map((q) => (
                 <Link key={q.title} href={q.href} className={`fd-mquest${q.done ? ' is-done' : ''}`}>
