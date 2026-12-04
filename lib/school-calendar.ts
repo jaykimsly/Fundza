@@ -128,9 +128,10 @@ export type MatricStage = {
 
 /**
  * Where a Grade 12 who wrote the NSC stands: waiting for results after their papers, results out
- * until re-marks close, then finished. An account created after the last paper is taken to belong
- * to next year's matrics. When the learner's enrolments are known, only one enrolled in Grade 12 in
- * the exam year wrote it, so a Grade 11 who moves up in January does not get last year's results;
+ * until re-marks close, then finished. When the learner's enrolments are known, only one enrolled in
+ * Grade 12 in the exam year wrote it (even if they signed up after the last paper), so a Grade 11 who
+ * moves up in January does not get last year's results; without them, or for a backfilled row, an
+ * account created after the last paper is taken to belong to next year's matrics;
  * and "finished" needs them (a Grade 12 enrolment in the exam year and none later, so a learner
  * repeating matric gets a normal Grade 12 year). Without enrolments (null, e.g. before migration
  * 20261203130000) the sign-up date alone decides and the stage ends when re-marks close.
@@ -139,14 +140,21 @@ export type MatricStage = {
 export function matricStage(
   grade: number | null | undefined,
   { today = new Date(), joinedAt, papersDone = false, enrolments = null }: {
-    today?: Date; joinedAt?: string | null; papersDone?: boolean; enrolments?: Array<{ academic_year: number; grade: number }> | null;
+    today?: Date; joinedAt?: string | null; papersDone?: boolean; enrolments?: Array<{ academic_year: number; grade: number; source?: string | null }> | null;
   } = {},
 ): MatricStage | null {
   if (grade !== 12) return null;
   const t = startOfDay(today).getTime();
-  const wrote = (r: (typeof NSC_RESULTS)[number]) =>
-    !(joinedAt && new Date(joinedAt).getTime() >= toDate(r.lastPaper).getTime() + DAY)
-    && (!enrolments || enrolments.some((e) => e.academic_year === r.examYear && e.grade === 12));
+  // Wrote that exam: a Grade 12 enrolment in its year decides when enrolments are known. Setup asks
+  // a late sign-up which year the grade is for, so a learner who joined after the last paper and said
+  // "the grade I'm finishing" wrote it. A backfilled row was set from the sign-up date alone, so for
+  // it (and without enrolments) an account created after the last paper is next year's matric.
+  const joinedAfter = (r: (typeof NSC_RESULTS)[number]) => !!joinedAt && new Date(joinedAt).getTime() >= toDate(r.lastPaper).getTime() + DAY;
+  const wrote = (r: (typeof NSC_RESULTS)[number]) => {
+    if (!enrolments) return !joinedAfter(r);
+    const row = enrolments.find((e) => e.academic_year === r.examYear && e.grade === 12);
+    return !!row && (row.source !== 'backfill' || !joinedAfter(r));
+  };
   const stageOf = (stage: MatricStage['stage'], r: (typeof NSC_RESULTS)[number]): MatricStage => ({
     stage, examYear: r.examYear, released: r.released, remarkClose: r.remarkClose,
     daysToResults: Math.max(0, Math.ceil((toDate(r.released).getTime() - t) / DAY)), verified: r.verified,

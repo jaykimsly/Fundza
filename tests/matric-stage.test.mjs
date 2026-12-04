@@ -50,7 +50,8 @@ test('a Grade 11 who moves up to Grade 12 in January does not get last year\'s r
 
 test('without enrolments (null) the sign-up date alone decides, as before the migration', () => {
   assert.equal(matricStage(12, { today: day('2027-01-20'), joinedAt: wroteNsc, enrolments: null })?.stage, 'results_out');
-  assert.equal(matricStage(12, { today: day('2027-01-20'), joinedAt: '2026-12-02T10:00:00Z', enrolments: [{ academic_year: 2026, grade: 12 }] }), null);
+  // Joined after the last paper with a backfilled 2026 row (set from the sign-up date): next year's matric.
+  assert.equal(matricStage(12, { today: day('2027-01-20'), joinedAt: '2026-12-02T10:00:00Z', enrolments: [{ academic_year: 2026, grade: 12, source: 'backfill' }] }), null);
 });
 
 // --- Own papers done: the home page and the app bar agree (B7) -------------------------------
@@ -114,7 +115,7 @@ test('a new 2027 matric is never finished, and nothing changes without enrolment
   assert.equal(matricStage(12, { today: day('2027-02-01'), joinedAt: wroteNsc, enrolments: movedUp }), null);
   assert.equal(matricStage(12, { today: day('2027-01-26'), joinedAt: wroteNsc, enrolments: null }), null);
   // Joined after the last paper (next year's matric): never finished for 2026.
-  assert.equal(matricStage(12, { today: day('2027-02-01'), joinedAt: '2026-11-30T13:00:00Z', enrolments: [{ academic_year: 2026, grade: 12 }] }), null);
+  assert.equal(matricStage(12, { today: day('2027-02-01'), joinedAt: '2026-11-30T13:00:00Z', enrolments: [{ academic_year: 2026, grade: 12, source: 'backfill' }] }), null);
 });
 
 test('every screen handles the finished stage, and finished matrics get no exam alerts', () => {
@@ -159,4 +160,24 @@ test('2023 and 2025 matrics get their own exam\'s dates; a 2025 Grade 11 gets no
   const s25 = matricStage(12, { today: day('2026-01-13'), joinedAt: '2024-03-01T08:00:00Z', enrolments: [{ academic_year: 2024, grade: 11 }, { academic_year: 2025, grade: 12 }] });
   assert.deepEqual([s25?.stage, s25?.examYear, s25?.remarkClose, s25?.verified], ['results_out', 2025, '2026-01-27', true]);
   assert.equal(matricStage(12, { today: day('2026-01-14'), joinedAt: '2024-03-01T08:00:00Z', enrolments: [{ academic_year: 2025, grade: 11 }, { academic_year: 2026, grade: 12 }] }), null);
+});
+
+// --- A Grade 12 who signs up after the last paper (B14) ---------------------------------------
+
+test('signed up after the last paper and said "finishing 2026": they wrote, so the results stages apply', () => {
+  const finishing = [{ academic_year: 2026, grade: 12, source: 'setup' }];
+  const joined = '2026-11-30T13:00:00Z';
+  assert.equal(matricStage(12, { today: day('2026-12-03'), joinedAt: joined, enrolments: finishing })?.stage, 'results_pending');
+  assert.equal(matricStage(12, { today: day('2027-01-12'), joinedAt: joined, enrolments: finishing })?.stage, 'results_out');
+  assert.equal(matricStage(12, { today: day('2027-01-26'), joinedAt: joined, enrolments: finishing })?.stage, 'finished');
+});
+
+test('signed up after the last paper for 2027: next year\'s matric, no stage', () => {
+  const nextYear = [{ academic_year: 2027, grade: 12, source: 'setup' }];
+  assert.equal(matricStage(12, { today: day('2026-12-03'), joinedAt: '2026-11-30T13:00:00Z', enrolments: nextYear }), null);
+  assert.equal(matricStage(12, { today: day('2027-01-26'), joinedAt: '2026-11-30T13:00:00Z', enrolments: nextYear }), null);
+});
+
+test('the enrolment source is read, so a backfilled row keeps the sign-up-date rule', () => {
+  assert.match(readFileSync(new URL('../lib/enrolment-history.ts', import.meta.url), 'utf8'), /select\('academic_year, grade, source'\)/);
 });
