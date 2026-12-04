@@ -141,7 +141,7 @@ the South African day for quiz attempts in `lib/quest.ts` (on top of `sa-time.ts
 the harness changes. PR #32 then also fixed B10 (`2bfe8b3`), B11 (`83417ef`) and B12 (`c479759`) and moved the
 next-year `confirm_enrolment` into migration `20261203150000` (`89fa534`); a third merge keeps those and drops
 this branch's B10 and B11 code. A fourth merge keeps PR #32's B13 "finished" stage (`931b33c`) and build fix (`fb416ce`)
-and drops this branch's `matric_done` stage. Decision 0049 (festive plan and a
+and drops this branch's `matric_done` stage; a fifth merge brings `d3d1e2b` (NSC results for 2023-2025). Decision 0049 (festive plan and a
 failing Term 4 report) is only proposed, so TC-149 stays todo Q3.
 
 | Bug | Commit | Case now passing | What changed |
@@ -172,7 +172,7 @@ failing Term 4 report) is only proposed, so TC-149 stays todo Q3.
 | Todo | 4 | 4 | **2** (TC-078 Q1, TC-149 Q3) |
 | Errors | 0 | 3 (harness out of date) | 0 |
 | Extra checks (X-B8, X-B17) | 2 failed | 2 failed | **2 passed** |
-| `npm test` | 124 passed | 124 passed | **156 passed** (after the fourth merge of PR #32) |
+| `npm test` | 124 passed | 124 passed | **160 passed** (after the fifth merge of PR #32) |
 
 TC-078 (Q1) stays todo: decision 0047 now asks at setup which year the grade is for, and E9 answers "2026", so
 the observed question is the expected one; the case was left for the owner to close.

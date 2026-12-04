@@ -64,7 +64,7 @@ tc('TC-048', { persona: 'P1', date: '2026-12-03, 2027-01-12', title: 'matric que
 });
 
 tc('TC-049', { persona: 'P1', date: '2026-12-03', title: 'unverified results date adds "(date not yet confirmed by the DBE)"', where: 'app/page.tsx mission paragraph' }, async () => {
-  given(NSC_RESULTS[0].verified === false, 'NSC_RESULTS unverified');
+  given(NSC_RESULTS.find((r) => r.examYear === 2026)?.verified === false, 'NSC 2026 results date unverified');
   const l = (await timeline('P1')).learner;
   l.at('2026-12-03T20:00');
   const h = await l.home();
