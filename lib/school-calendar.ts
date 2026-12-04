@@ -85,10 +85,20 @@ export function nextTerm(today = new Date()): Term | null {
 }
 
 /**
- * NSC results per exam year. Provisional until the DBE confirms them: national announcement on
- * 11 Jan 2027, individual results on 12 Jan, re-mark and re-check applications until 25 Jan.
+ * NSC results per exam year, oldest first (matricStage takes the first row whose re-marks are still
+ * open). 2023-2025 are past and checked against official notices; 2026 is provisional until the DBE
+ * confirms it: national announcement on 11 Jan 2027, individual results on 12 Jan, re-mark and
+ * re-check applications until 25 Jan.
+ * - 2023: DBE (exams end 6 Dec 2023; results 18 Jan 2024, learners 19 Jan); re-marks close 2 Feb
+ *   2024 (WCED minute DEA 0012/2023).
+ * - 2024: last paper 28 Nov 2024 (KZN MEC statement; Cabinet said 27 Nov, the later date is used);
+ *   results 13 Jan 2025, learners 14 Jan; re-marks close 29 Jan 2025 (Vuk'uzenzele, DBE notice).
+ * - 2025: DBE (last paper 27 Nov 2025; results 12 Jan 2026, learners 13 Jan; re-marks close 27 Jan 2026).
  */
 export const NSC_RESULTS = [
+  { examYear: 2023, lastPaper: '2023-12-06', announced: '2024-01-18', released: '2024-01-19', remarkClose: '2024-02-02', verified: true },
+  { examYear: 2024, lastPaper: '2024-11-28', announced: '2025-01-13', released: '2025-01-14', remarkClose: '2025-01-29', verified: true },
+  { examYear: 2025, lastPaper: '2025-11-27', announced: '2026-01-12', released: '2026-01-13', remarkClose: '2026-01-27', verified: true },
   { examYear: 2026, lastPaper: '2026-11-26', announced: '2027-01-11', released: '2027-01-12', remarkClose: '2027-01-25', verified: false },
 ];
 

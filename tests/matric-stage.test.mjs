@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
-import { matricStage, ownPapersDone, papersLeft } from '../lib/school-calendar.ts';
+import { NSC_RESULTS, matricStage, ownPapersDone, papersLeft } from '../lib/school-calendar.ts';
 
 const day = (iso) => new Date(`${iso}T09:00:00`);
 const wroteNsc = '2026-08-09T06:31:53Z';
@@ -124,4 +124,39 @@ test('every screen handles the finished stage, and finished matrics get no exam 
   assert.match(read('components/DocumentUploader.tsx'), /matric\.stage === 'results_pending' \? 'Term 3' : NSC_RESULTS_TERM/);
   assert.match(read('app/api/alerts/route.ts'), /examAlerts: !finished/);
   assert.match(read('lib/alerts.ts'), /examAlerts \? dates\.windows : \[\]/);
+});
+
+// --- NSC 2023-2025: each replayed year gets its own exam's dates (N3) ---------------------------
+
+test('NSC rows are in exam-year order and each re-mark window closes before the next exam\'s last paper', () => {
+  assert.deepEqual(NSC_RESULTS.map((r) => r.examYear), [2023, 2024, 2025, 2026]);
+  for (let i = 1; i < NSC_RESULTS.length; i++) assert.ok(NSC_RESULTS[i - 1].remarkClose < NSC_RESULTS[i].lastPaper);
+});
+
+test('a 2024 matric sees the 2024 results dates, not 2026 (N3)', () => {
+  const joined = '2024-02-01T08:00:00Z';
+  const enrolments = [{ academic_year: 2024, grade: 12 }];
+  assert.equal(matricStage(12, { today: day('2024-11-28'), joinedAt: joined, enrolments }), null, 'last paper day');
+  const pending = matricStage(12, { today: day('2024-12-02'), joinedAt: joined, enrolments });
+  assert.deepEqual([pending?.stage, pending?.examYear, pending?.released, pending?.daysToResults], ['results_pending', 2024, '2025-01-14', 43]);
+  assert.equal(matricStage(12, { today: day('2024-11-20'), joinedAt: joined, enrolments, papersDone: true })?.examYear, 2024, 'own papers done early');
+  const out = matricStage(12, { today: day('2025-01-14'), joinedAt: joined, enrolments });
+  assert.deepEqual([out?.stage, out?.remarkClose], ['results_out', '2025-01-29']);
+});
+
+test('a 2024 writer is finished from 30 Jan 2025, also in late 2025 (B13 with N3)', () => {
+  const enrolments = [{ academic_year: 2024, grade: 12 }];
+  assert.equal(matricStage(12, { today: day('2025-01-29'), joinedAt: '2024-02-01T08:00:00Z', enrolments })?.stage, 'results_out');
+  for (const d of ['2025-01-30', '2025-12-01']) {
+    const s = matricStage(12, { today: day(d), joinedAt: '2024-02-01T08:00:00Z', enrolments });
+    assert.deepEqual([s?.stage, s?.examYear], ['finished', 2024], d);
+  }
+});
+
+test('2023 and 2025 matrics get their own exam\'s dates; a 2025 Grade 11 gets none', () => {
+  const s23 = matricStage(12, { today: day('2023-12-20'), joinedAt: '2023-03-01T08:00:00Z', enrolments: [{ academic_year: 2023, grade: 12 }] });
+  assert.deepEqual([s23?.examYear, s23?.released], [2023, '2024-01-19']);
+  const s25 = matricStage(12, { today: day('2026-01-13'), joinedAt: '2024-03-01T08:00:00Z', enrolments: [{ academic_year: 2024, grade: 11 }, { academic_year: 2025, grade: 12 }] });
+  assert.deepEqual([s25?.stage, s25?.examYear, s25?.remarkClose, s25?.verified], ['results_out', 2025, '2026-01-27', true]);
+  assert.equal(matricStage(12, { today: day('2026-01-14'), joinedAt: '2024-03-01T08:00:00Z', enrolments: [{ academic_year: 2025, grade: 11 }, { academic_year: 2026, grade: 12 }] }), null);
 });
