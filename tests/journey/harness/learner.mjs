@@ -28,7 +28,6 @@ const promptRoute = await import('@/app/api/report-prompt/route');
 const analyzeRoute = await import('@/app/api/analyze/route');
 const examDatesRoute = await import('@/app/api/exam-dates/route');
 const { NextRequest } = await import('next/server');
-const { nscSummary } = await import('@/lib/student-data');
 const { FestiveCard } = await import('@/components/FestivePlan');
 const { createElement } = await import('react');
 const { renderToStaticMarkup } = await import('react-dom/server');
@@ -305,10 +304,19 @@ export class Learner {
     const enrolments = await loadEnrolmentYears(this.client, this.studentId);
     const out = evaluate('app/page.tsx', 'const today = useToday();', 'const questsDone = quests.filter', {
       useToday, useMemo: memo, useEffect: () => {}, dayKey, attempts, subjects, profile, examDates, enrolments, hasPapersLeft: papersLeft, ownPapersDone, gradeInSchoolYear, schoolYear, questStatsFrom, practisedToday, matricStage, calendarStatus, festiveBreak,
-      yearEndExamsDone, SCHOOL_HOLIDAYS, formatShortDay, formatDay, DAILY_QUESTION_GOAL, nscSummary,
-    }, ['today', 'days', 'xp', 'level', 'streak', 'questionsToday', 'grade', 'term', 'matric', 'examMode', 'termLabel', 'calendar', 'festive', 'quests', 'questsDone', 'focusName', 'bosses', 'papersLeft', 'myPapers', 'festiveGrade', 'nsc', 'headline', 'missionHeading', 'missionText']);
-    // The header sentence and mission text are computed in app/page.tsx itself (headline, missionHeading, missionText).
-    out.homeLine = out.headline;
+      yearEndExamsDone, SCHOOL_HOLIDAYS, formatShortDay, formatDay, DAILY_QUESTION_GOAL,
+    }, ['today', 'days', 'xp', 'level', 'streak', 'questionsToday', 'grade', 'term', 'matric', 'examMode', 'termLabel', 'calendar', 'festive', 'quests', 'questsDone', 'focusName', 'bosses', 'papersLeft', 'myPapers', 'festiveGrade']);
+    // The header sentence (app/page.tsx <header> JSX, transcribed).
+    out.homeLine = out.matric
+      ? (out.matric.stage === 'finished' ? `NSC ${out.matric.examYear} completed. Here’s what’s next.` : `NSC ${out.matric.examYear} finished. ${out.matric.stage === 'results_pending' ? 'Here’s what to do while you wait.' : 'Your results are out.'}`)
+      : `${out.calendar ? `${out.calendar.sentence}. ` : out.term ? `Term ${out.term.term}, week ${out.term.week} · ${out.termLabel}. ` : ''}Here's your mission for today.`;
+    // The mission heading and paragraph (app/page.tsx JSX, transcribed).
+    out.missionHeading = out.matric
+      ? (out.matric.stage === 'results_pending' ? `You've finished writing. Results come out on ${formatDay(out.matric.released)}.` : out.matric.stage === 'finished' ? 'You’ve finished matric.' : 'Your NSC results are out.')
+      : out.examMode ? (out.bosses[0]?.status === 'live' ? `Final exams: ${out.bosses[0].days} days to go. Stay sharp.` : 'Exam season. Stay sharp.') : out.focusName ? `Close the gap in ${out.focusName}.` : 'Start your first study streak.';
+    out.missionText = out.matric
+      ? (out.matric.stage === 'results_pending' ? `${out.matric.daysToResults} day${out.matric.daysToResults === 1 ? '' : 's'} to go${out.matric.verified ? '' : ' (date not yet confirmed by the DBE)'}. While you wait, check your APS and know your options.` : out.matric.stage === 'finished' ? 'Your NSC results are your final school marks. Practice stays open if you are preparing to rewrite a subject.' : `Add them to see your final APS, and decide on re-marks before ${formatDay(out.matric.remarkClose)}.`)
+      : 'Finish all three quests to earn your XP and keep your streak alive.';
     out.mount = { today: out.today };
     return out;
   }

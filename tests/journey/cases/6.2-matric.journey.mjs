@@ -25,9 +25,10 @@ tc('TC-042', { persona: 'P1', date: '2027-01-11/12', title: '"results in 1 day",
   expect([row(P1, '2027-01-12').matricStage?.stage, row(P1, '2027-01-12').appBar], ['results_out', 'NSC results out · re-marks until 25 January'], 'P1-105');
 });
 
-tc('TC-043', { persona: 'P1', date: '2027-01-25/26', title: 'results_out through 25 Jan; from 26 Jan "matric done" (0050), not results_out', where: 'lib/school-calendar.ts:matricStage' }, () => {
+tc('TC-043', { persona: 'P1', date: '2027-01-25/26', title: 'results_out through 25 Jan; from 26 Jan "finished" (0050), not results_out', where: 'lib/school-calendar.ts:matricStage' }, () => {
   expect(row(P1, '2027-01-25').matricStage?.stage, 'results_out', '25 Jan');
-  expect(matricStage(12, { today: day('2027-01-26'), joinedAt: '2023-12-15T14:00:00Z' })?.stage, 'matric_done', '26 Jan');
+  const enrolments = [{ academic_year: 2026, grade: 12 }];
+  expect(matricStage(12, { today: day('2027-01-26'), joinedAt: '2023-12-15T14:00:00Z', enrolments })?.stage, 'finished', '26 Jan');
 });
 
 tc('TC-044', { persona: 'P3', date: '2026-11-21 … 26', bug: 'B7, B17', title: 'own last paper 20 Nov: home and app bar both show results pending from 21 Nov', where: 'components/AppShell.tsx:termLabel (no papersDone); lib/exam-dates.ts:getExamDates (fromIso)' }, () => {
@@ -95,7 +96,7 @@ tc('TC-052', { persona: 'E2', date: '2026-12-03, 2027-01-12', title: 'matric upl
   expect(ev.status, 202, 'trial report accepted');
 });
 
-tc('TC-053', { persona: 'E2, P1, P2, E3', date: '2027-01-26', title: 'after re-marks close a 2026 matric gets "Matric done" (results and next steps, no Grade 12 teaching); next year\'s Grade 12 and late joiners do not (0050)', where: 'lib/school-calendar.ts:matricStage; app/page.tsx; components/AppShell.tsx' }, async () => {
+tc('TC-053', { persona: 'E2, P1, P2, E3', date: '2027-01-26', title: 'after re-marks close a 2026 matric is finished (no Grade 12 teaching, results and rewrite next steps); next year\'s Grade 12 and late joiners are not (0050)', where: 'lib/school-calendar.ts:matricStage; app/page.tsx; components/AppShell.tsx' }, async () => {
   const seen = {};
   for (const [name, tl] of [['E2', E2], ['P1', P1], ['P2', await timeline('P2')], ['E3', await timeline('E3')]]) {
     const l = tl.learner;
@@ -103,19 +104,8 @@ tc('TC-053', { persona: 'E2, P1, P2, E3', date: '2027-01-26', title: 'after re-m
     const h = await l.home();
     seen[name] = { appBar: l.appBar(await l.shellLearner()).termLabel, stage: h.matric?.stage ?? null, quests: h.quests.map((q) => q.title) };
   }
-  expect([seen.E2.appBar, seen.E2.stage, seen.P1.appBar, seen.P1.stage], ['Matric 2026 done', 'matric_done', 'Matric 2026 done', 'matric_done'], '2026 matrics (E2, P1) on 26 Jan 2027');
+  expect([seen.E2.appBar, seen.E2.stage, seen.P1.appBar, seen.P1.stage], ['NSC 2026 completed', 'finished', 'NSC 2026 completed', 'finished'], '2026 matrics (E2, P1) on 26 Jan 2027');
   expect(seen.E2.quests.some((q) => /^Practise |Answer \d+ questions today/.test(q)), false, `E2 has no Grade 12 teaching missions (${seen.E2.quests.join(' / ')})`);
-  expect(seen.P1.quests.slice(0, 2), ['Check your APS against your university choices', 'Plan your tertiary applications'], 'P1 next steps (NSC results added, none below the pass mark)');
-  expect([seen.P2.stage, seen.E3.stage], [null, null], 'a 2027 Grade 12 (P2) and a late joiner (E3) get no matric-done stage');
-  // A subject below the pass mark puts the supplementary exams first.
-  const l = P1.learner;
-  const maths = l.db.tables.student_subjects.find((r) => r.student_id === l.studentId && l.db.tables.subjects_catalog.find((c) => c.id === r.subject_id)?.name === 'Mathematics');
-  const before = maths.current_percentage;
-  maths.current_percentage = 25;
-  try {
-    const h = await l.home();
-    expect([h.quests[0].title, h.quests[0].href, /Mathematics is below the pass mark/.test(h.missionText)], ['Register for supplementary exams: Mathematics', '/profile#rewrites', true], 'P1 with Mathematics at 25%: first quest and summary');
-  } finally {
-    maths.current_percentage = before;
-  }
+  expect(seen.E2.quests.slice(0, 2), ['Add your NSC results if you haven’t yet', 'Plan a rewrite if a subject needs one'], 'E2 next steps');
+  expect([seen.P2.stage, seen.E3.stage], [null, null], 'a 2027 Grade 12 (P2) and a late joiner (E3) get no finished stage');
 });

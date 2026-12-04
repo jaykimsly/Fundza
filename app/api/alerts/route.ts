@@ -3,6 +3,9 @@ import { getSupabaseServer } from '@/lib/supabase-server';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { learnerContext } from '@/lib/exam-dates';
 import { buildAlerts } from '@/lib/alerts';
+import { loadEnrolmentYears } from '@/lib/enrolment-history';
+import { matricStage } from '@/lib/school-calendar';
+import { saWallClock } from '@/lib/sa-time';
 import { closeStaleReportAlerts, loadReportPrompt, reportAlertDrafts } from '@/lib/report-prompt';
 import { MIGRATION_MISSING, isMissingAlertKind, isMissingSchema, warnOnce } from '@/lib/schema-guard';
 
@@ -18,7 +21,9 @@ export async function GET() {
     const report = await loadReportPrompt(supabase, learner);
     await closeStaleReportAlerts(supabase, learner.studentId, report);
     // Report alerts go in their own batch so a failure there never drops exam alerts.
-    for (const drafts of [await buildAlerts(supabase, learner), reportAlertDrafts(report)]) {
+    // A matric who has finished school gets rewrite alerts but no alerts for next year's exams.
+    const finished = matricStage(learner.grade, { today: saWallClock(), enrolments: await loadEnrolmentYears(supabase, learner.studentId) })?.stage === 'finished';
+    for (const drafts of [await buildAlerts(supabase, learner, saWallClock(), { examAlerts: !finished }), reportAlertDrafts(report)]) {
       if (!drafts.length) continue;
       // Alerts are written by the server only; dedupe_key keeps each one unique per learner.
       const { error } = await getSupabaseAdmin().from('learner_alerts')

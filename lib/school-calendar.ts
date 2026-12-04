@@ -20,9 +20,8 @@
  * - Public holidays: Public Holidays Act 36 of 1994 (a Sunday holiday moves to the Monday).
  *
  * `today` is read from its local fields: browsers in South Africa, and on the server saWallClock()
- * (lib/sa-time.ts). Sign-up instants are turned into South African days with saToday().
+ * (lib/sa-time.ts).
  */
-import { saToday } from './sa-time.ts';
 
 export type Term = { year: number; term: 1 | 2 | 3 | 4; start: string; end: string };
 export const TERMS: Term[] = [
@@ -108,7 +107,8 @@ export const NSC_RESULTS = [
 ];
 
 export type MatricStage = {
-  stage: 'results_pending' | 'results_out' | 'matric_done';
+  /** results_pending: papers written; results_out: until re-marks close; finished: after that, not back at school. */
+  stage: 'results_pending' | 'results_out' | 'finished';
   examYear: number;
   released: string;
   remarkClose: string;
@@ -117,13 +117,14 @@ export type MatricStage = {
 };
 
 /**
- * Where a Grade 12 who wrote the NSC stands after finishing their papers: results pending, results
- * out until re-marks close, then "matric done" (decision 0050) with no Grade 12 teaching. An account
- * created after the last paper is taken to belong to next year's matrics. When the learner's
- * enrolments are known, only one enrolled in Grade 12 in the exam year wrote it, so a Grade 11 who
- * moves up in January does not get last year's results, and one enrolled in Grade 12 again later is
- * not done. Without them (null, e.g. before migration 20261203130000) the sign-up date alone
- * decides. `papersDone` lets a learner whose own last paper was earlier switch sooner.
+ * Where a Grade 12 who wrote the NSC stands: waiting for results after their papers, results out
+ * until re-marks close, then finished. An account created after the last paper is taken to belong
+ * to next year's matrics. When the learner's enrolments are known, only one enrolled in Grade 12 in
+ * the exam year wrote it, so a Grade 11 who moves up in January does not get last year's results;
+ * and "finished" needs them (a Grade 12 enrolment in the exam year and none later, so a learner
+ * repeating matric gets a normal Grade 12 year). Without enrolments (null, e.g. before migration
+ * 20261203130000) the sign-up date alone decides and the stage ends when re-marks close.
+ * `papersDone` lets a learner whose own last paper was earlier switch sooner.
  */
 export function matricStage(
   grade: number | null | undefined,
@@ -133,24 +134,24 @@ export function matricStage(
 ): MatricStage | null {
   if (grade !== 12) return null;
   const t = startOfDay(today).getTime();
-  const current = NSC_RESULTS.find((r) => t <= toDate(r.remarkClose).getTime());
-  const finished = current ? null : [...NSC_RESULTS].reverse().find((r) => t > toDate(r.remarkClose).getTime());
-  const nsc = current ?? finished;
-  if (!nsc) return null;
-  const lastPaper = toDate(nsc.lastPaper).getTime();
-  if (joinedAt && saToday(new Date(joinedAt)) > nsc.lastPaper) return null;
-  if (enrolments && !enrolments.some((e) => e.academic_year === nsc.examYear && e.grade === 12)) return null;
-  if (finished && enrolments?.some((e) => e.academic_year > nsc.examYear && e.grade === 12)) return null;
-  if (!papersDone && t <= lastPaper) return null;
-  const released = toDate(nsc.released).getTime();
-  return {
-    stage: finished ? 'matric_done' : t < released ? 'results_pending' : 'results_out',
-    examYear: nsc.examYear,
-    released: nsc.released,
-    remarkClose: nsc.remarkClose,
-    daysToResults: Math.max(0, Math.ceil((released - t) / DAY)),
-    verified: nsc.verified,
-  };
+  const wrote = (r: (typeof NSC_RESULTS)[number]) =>
+    !(joinedAt && new Date(joinedAt).getTime() >= toDate(r.lastPaper).getTime() + DAY)
+    && (!enrolments || enrolments.some((e) => e.academic_year === r.examYear && e.grade === 12));
+  const stageOf = (stage: MatricStage['stage'], r: (typeof NSC_RESULTS)[number]): MatricStage => ({
+    stage, examYear: r.examYear, released: r.released, remarkClose: r.remarkClose,
+    daysToResults: Math.max(0, Math.ceil((toDate(r.released).getTime() - t) / DAY)), verified: r.verified,
+  });
+
+  const nsc = NSC_RESULTS.find((r) => t <= toDate(r.remarkClose).getTime());
+  if (nsc && wrote(nsc) && (papersDone || t > toDate(nsc.lastPaper).getTime())) {
+    return stageOf(t < toDate(nsc.released).getTime() ? 'results_pending' : 'results_out', nsc);
+  }
+  // After re-marks close: finished, unless enrolled again for a later year (repeating matric).
+  if (!enrolments) return null;
+  const done = [...NSC_RESULTS].sort((a, b) => b.examYear - a.examYear)
+    .find((r) => t > toDate(r.remarkClose).getTime() && wrote(r));
+  if (!done || enrolments.some((e) => e.academic_year > done.examYear)) return null;
+  return stageOf('finished', done);
 }
 
 /** Exam papers as /api/exam-dates returns them (lib/exam-dates.ts ExamDates). */

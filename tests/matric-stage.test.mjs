@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { matricStage, ownPapersDone, papersLeft } from '../lib/school-calendar.ts';
 
 const day = (iso) => new Date(`${iso}T09:00:00`);
@@ -21,10 +22,10 @@ test('a learner whose own papers ended earlier waits for results before 26 Nov',
   assert.equal(matricStage(12, { today: day('2026-11-20'), joinedAt: wroteNsc, papersDone: true })?.stage, 'results_pending');
 });
 
-test('results are out from release day until re-marks close, then matric done (0050)', () => {
+test('results are out from release day until re-marks close, then the stage ends', () => {
   assert.equal(matricStage(12, { today: day('2027-01-12'), joinedAt: wroteNsc })?.stage, 'results_out');
   assert.equal(matricStage(12, { today: day('2027-01-25'), joinedAt: wroteNsc })?.stage, 'results_out');
-  assert.equal(matricStage(12, { today: day('2027-01-26'), joinedAt: wroteNsc })?.stage, 'matric_done');
+  assert.equal(matricStage(12, { today: day('2027-01-26'), joinedAt: wroteNsc }), null);
 });
 
 test('Grades 10 and 11, and next year\'s matrics, never get the stage', () => {
@@ -50,17 +51,6 @@ test('a Grade 11 who moves up to Grade 12 in January does not get last year\'s r
 test('without enrolments (null) the sign-up date alone decides, as before the migration', () => {
   assert.equal(matricStage(12, { today: day('2027-01-20'), joinedAt: wroteNsc, enrolments: null })?.stage, 'results_out');
   assert.equal(matricStage(12, { today: day('2027-01-20'), joinedAt: '2026-12-02T10:00:00Z', enrolments: [{ academic_year: 2026, grade: 12 }] }), null);
-});
-
-test('after re-marks close, a 2026 matric is "matric done"; next year\'s Grade 12s and late joiners are not (decision 0050)', () => {
-  const today = new Date('2027-01-26T10:00:00+02:00');
-  const wrote = [{ academic_year: 2026, grade: 12 }];
-  assert.equal(matricStage(12, { today, joinedAt: '2026-02-01T08:00:00Z', enrolments: wrote })?.stage, 'matric_done');
-  assert.equal(matricStage(12, { today: new Date('2027-06-01T10:00:00+02:00'), joinedAt: '2026-02-01T08:00:00Z', enrolments: wrote })?.stage, 'matric_done', 'stays done');
-  assert.equal(matricStage(12, { today, joinedAt: '2026-02-01T08:00:00Z', enrolments: [{ academic_year: 2026, grade: 11 }, { academic_year: 2027, grade: 12 }] }), null, 'next year\'s Grade 12');
-  assert.equal(matricStage(12, { today, joinedAt: '2026-02-01T08:00:00Z', enrolments: [...wrote, { academic_year: 2027, grade: 12 }] }), null, 'enrolled in Grade 12 again');
-  assert.equal(matricStage(12, { today, joinedAt: '2026-11-30T08:00:00Z' }), null, 'joined after the last paper (B14)');
-  assert.equal(matricStage(12, { today: new Date('2027-01-25T10:00:00+02:00'), joinedAt: '2026-02-01T08:00:00Z', enrolments: wrote })?.stage, 'results_out', 'last day of re-marks');
 });
 
 // --- Own papers done: the home page and the app bar agree (B7) -------------------------------
@@ -96,4 +86,42 @@ test('the app bar and the home page both take papersDone from ownPapersDone', as
   assert.match(shell, /done: ownPapersDone\(d\)/);
   assert.match(shell, /matricStage\(learner\?\.grade, \{[^}]*papersDone[^}]*\}\)/);
   assert.match(home, /papersDone: ownPapersDone\(examDates\)/);
+});
+
+// --- After re-marks close: finished, not a new Grade 12 year (B13) ---------------------------
+
+const wrote2026 = [{ academic_year: 2025, grade: 11 }, { academic_year: 2026, grade: 12 }];
+
+test('a matric who wrote the NSC is finished once re-marks close', () => {
+  assert.equal(matricStage(12, { today: day('2027-01-25'), joinedAt: wroteNsc, enrolments: wrote2026 })?.stage, 'results_out');
+  const s = matricStage(12, { today: day('2027-01-26'), joinedAt: wroteNsc, enrolments: wrote2026 });
+  assert.equal(s?.stage, 'finished');
+  assert.equal(s?.examYear, 2026);
+  assert.equal(s?.daysToResults, 0);
+  // It lasts: a finished matric is still finished mid-2027 and in 2028.
+  assert.equal(matricStage(12, { today: day('2027-06-01'), joinedAt: wroteNsc, enrolments: wrote2026 })?.stage, 'finished');
+  assert.equal(matricStage(12, { today: day('2028-02-01'), joinedAt: wroteNsc, enrolments: wrote2026 })?.stage, 'finished');
+});
+
+test('a repeating matric (Grade 12 again in 2027) gets a normal Grade 12 year after re-marks', () => {
+  const again = [...wrote2026, { academic_year: 2027, grade: 12 }];
+  assert.equal(matricStage(12, { today: day('2027-01-20'), joinedAt: wroteNsc, enrolments: again })?.stage, 'results_out');
+  assert.equal(matricStage(12, { today: day('2027-01-26'), joinedAt: wroteNsc, enrolments: again }), null);
+});
+
+test('a new 2027 matric is never finished, and nothing changes without enrolments', () => {
+  const movedUp = [{ academic_year: 2026, grade: 11 }, { academic_year: 2027, grade: 12 }];
+  assert.equal(matricStage(12, { today: day('2027-02-01'), joinedAt: wroteNsc, enrolments: movedUp }), null);
+  assert.equal(matricStage(12, { today: day('2027-01-26'), joinedAt: wroteNsc, enrolments: null }), null);
+  // Joined after the last paper (next year's matric): never finished for 2026.
+  assert.equal(matricStage(12, { today: day('2027-02-01'), joinedAt: '2026-11-30T13:00:00Z', enrolments: [{ academic_year: 2026, grade: 12 }] }), null);
+});
+
+test('every screen handles the finished stage, and finished matrics get no exam alerts', () => {
+  const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+  assert.match(read('components/AppShell.tsx'), /`NSC \$\{matric\.examYear\} completed`/);
+  assert.match(read('app/page.tsx'), /matric\.stage === 'finished' \? \[/);
+  assert.match(read('components/DocumentUploader.tsx'), /matric\.stage === 'results_pending' \? 'Term 3' : NSC_RESULTS_TERM/);
+  assert.match(read('app/api/alerts/route.ts'), /examAlerts: !finished/);
+  assert.match(read('lib/alerts.ts'), /examAlerts \? dates\.windows : \[\]/);
 });

@@ -140,7 +140,8 @@ PR #32's versions and drops this branch's duplicate helpers (`lib/sa-date.ts`, `
 the South African day for quiz attempts in `lib/quest.ts` (on top of `sa-time.ts`), the two-zone extra checks and
 the harness changes. PR #32 then also fixed B10 (`2bfe8b3`), B11 (`83417ef`) and B12 (`c479759`) and moved the
 next-year `confirm_enrolment` into migration `20261203150000` (`89fa534`); a third merge keeps those and drops
-this branch's B10 and B11 code. Decision 0049 (festive plan and a
+this branch's B10 and B11 code. A fourth merge keeps PR #32's B13 "finished" stage (`931b33c`) and build fix (`fb416ce`)
+and drops this branch's `matric_done` stage. Decision 0049 (festive plan and a
 failing Term 4 report) is only proposed, so TC-149 stays todo Q3.
 
 | Bug | Commit | Case now passing | What changed |
@@ -159,7 +160,7 @@ failing Term 4 report) is only proposed, so TC-149 stays todo Q3.
 | B16 (change answer) | `fd569da` | TC-080 | New migration `20261203160000`: `withdraw_rollover_answer(p_year)`, a checked RPC; the dialog calls it. |
 | B15 | `be21d6c` | TC-079 | New migration `20261203170000`: `answer_missed_year()`. Each missed year is asked first, oldest first, and saved confirmed with no subjects; then this year as before. |
 | 0050 weekly figure | `d996a97` | TC-181 (was todo Q10) | `weekPractice`: this Monday-to-Sunday week (SAST), days of 7, questions and accuracy, on Progress. |
-| 0050 matric done | `75647f6` | TC-053 (was todo Q8), TC-043 updated | `matricStage` stage `matric_done` after `remarkClose` for a learner who wrote that NSC: app bar "Matric 2026 done", results summary (`nscSummary`) and next steps (supplementary exams, tertiary applications), no Grade 12 missions. |
+| 0050 matric done (B13) | PR #32 `931b33c` | TC-053 (was todo Q8), TC-043 updated | `matricStage` stage `finished` after `remarkClose` for a learner who wrote that NSC (needs enrolments; none later): app bar "NSC 2026 completed", next steps "Add your NSC results" and "Plan a rewrite", no Grade 12 missions or exam alerts. This branch's `matric_done` (`75647f6`, with an APS/rewrite summary and a tertiary-applications step) was dropped in the fourth merge. |
 
 ### Totals before and after
 
@@ -171,7 +172,7 @@ failing Term 4 report) is only proposed, so TC-149 stays todo Q3.
 | Todo | 4 | 4 | **2** (TC-078 Q1, TC-149 Q3) |
 | Errors | 0 | 3 (harness out of date) | 0 |
 | Extra checks (X-B8, X-B17) | 2 failed | 2 failed | **2 passed** |
-| `npm test` | 124 passed | 124 passed | **151 passed** (after the third merge of PR #32) |
+| `npm test` | 124 passed | 124 passed | **156 passed** (after the fourth merge of PR #32) |
 
 TC-078 (Q1) stays todo: decision 0047 now asks at setup which year the grade is for, and E9 answers "2026", so
 the observed question is the expected one; the case was left for the owner to close.
@@ -193,7 +194,7 @@ the observed question is the expected one; the case was left for the owner to cl
   learner who practised in January before rolling over would get the new year with last year's grade.
 - **B10:** PR #32's rule (provisional if either the exam window or the academic year is unverified).
 - **B14:** no Grade 12 ever gets "Year-end exams done".
-- **0050 matric done:** "below the pass mark" is Home Language under 40% or another examined subject under 30%
+- **0050 matric done:** PR #32's `finished` stage is kept. It has no results summary (APS, subjects below the pass mark) and no tertiary-applications step, which 0050 mentions; that gap is open.
   (Life Orientation excluded); the stage lasts until the learner is enrolled in Grade 12 again.
 
 ## Todo cases by owner question
