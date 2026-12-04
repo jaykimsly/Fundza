@@ -143,7 +143,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     if (!examTerm) return;
     let cancelled = false;
     void fetch('/api/exam-dates', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null))
-      .then((d) => { if (!cancelled && d) setOwnPapers({ day, done: ownPapersDone(d) }); }).catch(() => {});
+      .then((d) => { if (!cancelled) setOwnPapers({ day, done: !!d && ownPapersDone(d) }); })
+      // A failed read counts as papers not done, so the label still appears.
+      .catch(() => { if (!cancelled) setOwnPapers({ day, done: false }); });
     return () => { cancelled = true; };
   }, [day, examTerm]);
   const papersDone = examTerm && ownPapers?.day === day && ownPapers.done;

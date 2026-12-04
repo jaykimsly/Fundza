@@ -195,4 +195,5 @@ test('the app bar shows no label until the grade (and a matric\'s own papers) ar
   assert.match(shell, /const loadingLabel = learner === undefined \|\| \(examTerm && ownPapers\?\.day !== day\);/);
   assert.match(shell, /const termLabel = loadingLabel \? ''/);
   assert.match(shell, /setLearner\(null\);/, 'no profile: stop loading');
+  assert.match(shell, /\.catch\(\(\) => \{ if \(!cancelled\) setOwnPapers\(\{ day, done: false \}\); \}\)/, 'a failed read still ends loading');
 });
