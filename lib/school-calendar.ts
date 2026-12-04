@@ -385,12 +385,21 @@ export function yearEndExamsDone(
   today = new Date(),
   windows: Array<Pick<YearEndWindow, 'kind' | 'grades' | 'end_date'>> = YEAR_END_WINDOWS,
 ): boolean {
-  if (grade == null) return false;
+  return !!yearEndWindowDone(grade, today, windows);
+}
+
+/** The finished year-end window behind yearEndExamsDone(), so callers can tell whether its dates are verified. */
+export function yearEndWindowDone<W extends Pick<YearEndWindow, 'kind' | 'grades' | 'end_date'> = YearEndWindow>(
+  grade: number | null | undefined,
+  today = new Date(),
+  windows: W[] = YEAR_END_WINDOWS as unknown as W[],
+): W | null {
+  if (grade == null) return null;
   const year = schoolYear(today);
-  if (!year) return false;
+  if (!year) return null;
   const kind = grade === 12 ? 'nsc_final' : 'year_end';
   const t = startOfDay(today).getTime();
-  return windows.some((w) => w.kind === kind && w.grades.includes(grade) && Number(w.end_date.slice(0, 4)) === year.year && t > toDate(w.end_date).getTime());
+  return windows.find((w) => w.kind === kind && w.grades.includes(grade) && Number(w.end_date.slice(0, 4)) === year.year && t > toDate(w.end_date).getTime()) ?? null;
 }
 
 /** The term that starts the day after a break ends (Term 1 when the break runs into January). */
@@ -463,12 +472,14 @@ function rawCalendarStatus(grade: number | null | undefined, today: Date): Calen
     };
   }
   const year = schoolYear(today);
-  if (year && yearEndExamsDone(grade, today) && startOfDay(today).getTime() <= toDate(year.learners_end).getTime()) {
+  const ended = yearEndWindowDone(grade, today, YEAR_END_WINDOWS);
+  if (year && ended && startOfDay(today).getTime() <= toDate(year.learners_end).getTime()) {
     return {
       kind: 'exams_done',
       label: `Year-end exams done · school closes ${formatShortDay(year.learners_end)}`,
       sentence: `Year-end exams done · school closes ${formatDay(year.learners_end)}`,
-      verified: year.verified,
+      // Provisional when either the school year or the exam window that ended is unverified.
+      verified: year.verified && ended.verified,
     };
   }
   return null;
