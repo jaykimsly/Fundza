@@ -404,3 +404,36 @@ test('the home festive card follows the repeating switch', async () => {
   assert.match(card, /repeating \? `Your Grade \$\{grade\} catch-up plan`/);
   assert.match(await readSource('app/page.tsx'), /repeating=\{festiveRepeating\}/);
 });
+
+// --- Report alerts go read once they are out of date (B11) -----------------------------------
+
+test('openReportAlertPrefix keeps only the report asked for now, and none while snoozed', async () => {
+  const { openReportAlertPrefix, reportPromptState } = await import('../lib/school-progress.ts');
+  const g11 = [enrolled(2026, 11)];
+  const state = (iso, { uploads = [], snoozes = [] } = {}) => reportPromptState(
+    { enrolments: { data: g11 }, jobs: { data: uploads }, snoozes: { data: snoozes } },
+    { schema: 'ready', currentGrade: 11, today: day(iso), years, terms },
+  );
+  // Term 4 before closing day: the Term 3 alert stays.
+  assert.equal(openReportAlertPrefix(state('2026-12-03')), 'report:2026:t3');
+  // Closing day: Term 3 is no longer asked for, so its alert goes read; Term 4 stays.
+  assert.equal(openReportAlertPrefix(state('2026-12-09')), 'report:2026:t4');
+  // Snoozed: nothing stays unread (a new alert comes when the snooze ends).
+  assert.equal(openReportAlertPrefix(state('2026-12-15', { snoozes: [{ academic_year: 2026, term: 4, snoozed_until: '2026-12-18T19:00:00' }] })), null);
+  // Uploaded: nothing asked, so nothing stays.
+  assert.equal(openReportAlertPrefix(state('2026-12-15', { uploads: [{ term: 'Term 4', academic_year: 2026 }] })), null);
+  // After Term 1 of the next year the prompt ends; never-uploaded alerts go read (E5 in the scenarios).
+  assert.equal(openReportAlertPrefix(state('2027-03-20')), null);
+  // The prefix also covers the "after a snooze" alerts of the same report.
+  assert.ok('report:2026:t4:after-2026-12-18'.startsWith(openReportAlertPrefix(state('2026-12-20'))));
+});
+
+test('alerts and snoozes close out-of-date report alerts; the old upload-only close is gone', async () => {
+  const lib = await readSource('lib/report-prompt.ts');
+  assert.match(lib, /export async function closeStaleReportAlerts/);
+  assert.match(lib, /if \(!state\.enabled\) return;/);
+  assert.match(lib, /\.not\('dedupe_key', 'like', `\$\{keep\}%`\)/);
+  assert.doesNotMatch(lib, /closeUploadedReportAlerts/);
+  assert.match(await readSource('app/api/alerts/route.ts'), /closeStaleReportAlerts\(supabase, learner\.studentId, report\)/);
+  assert.match(await readSource('app/api/report-prompt/route.ts'), /closeStaleReportAlerts\(supabase, learner\.studentId, \{ enabled, prompt: snoozed/);
+});

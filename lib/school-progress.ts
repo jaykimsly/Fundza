@@ -411,3 +411,13 @@ export function reportPromptState(
     : null;
   return { enabled: true, prompt, uploaded, expiredSnooze };
 }
+
+/**
+ * The dedupe-key prefix of report alerts that should stay unread: the report asked for now, unless
+ * it is snoozed. Every other report alert is out of date (uploaded, no longer asked for, or snoozed)
+ * and is marked read. Null: keep none.
+ */
+export function openReportAlertPrefix(state: Pick<ReportPromptStateResult, 'prompt'>): string | null {
+  const p = state.prompt;
+  return p && !p.snoozedUntil ? `report:${p.academicYear}:t${p.term}` : null;
+}
