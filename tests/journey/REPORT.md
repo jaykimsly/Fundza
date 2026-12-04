@@ -199,10 +199,21 @@ the observed question is the expected one; the case was left for the owner to cl
 
 ## Todo cases by owner question
 
+Q1 and Q3 were closed on 4 Dec 2026 (branch `fix/q1-q3-journey-questions` off `develop-v2`); with the database
+cases the suite is 145 of 145 catalogue cases passing, no todo, plus the extra checks X-B8, X-B17 and X-Q3.
+
+- **Q1 (TC-078, now a normal case):** decision 0047's setup question answers it. E9 answering "2026: the grade
+  I'm finishing" is asked "Did you pass to Grade 12?" on 13 Jan; the same sign-up answering "2027" gets a 2027
+  Grade 11 enrolment and no question. The case checks both, and that the question is only asked from Term 4 to
+  the next school year.
+- **Q3 (TC-149, now a normal case; X-Q3 new):** decision 0049 answers the plan part: a report below the
+  promotion rule says so, is not the official result, leads with "I'm repeating", and never switches the plan by
+  itself. The rollover part is new (proposed decision 0054): "Did you pass to Grade N+1?" shows the same note
+  under the question when last year's Term 4 report in Fundza is below the rule. Both answers stay, in the usual
+  order.
+
 | Question | Case | Observed today |
 |---|---|---|
-| Q1 (what "current grade" means at setup in Dec/Jan) | TC-078 | E9 (account 1 Jan 2027, Grade 11, "2026: the grade I'm finishing") is asked "Did you pass to Grade 12?" on 13 Jan. Correct if Grade 11 was the year just finished. |
-| Q3 (repeater's plan from a failing report) | TC-149 | P2's plan with a failing report (HL 35%) still says "This plan assumes you pass to Grade 11". |
 | Q8 (post-matric state) | TC-053 | From 26 Jan 2027, E2 (a 2026 matric) sees "Term 1 · Week 2 of 10" and Grade 12 teaching missions. |
 | Q10 (weekly figure on Progress) | TC-181 | No weekly figure. The expected "days practised this week" is in every `<persona>-weekly.md`. |
 

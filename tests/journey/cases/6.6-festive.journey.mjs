@@ -77,10 +77,12 @@ tc('TC-148', { persona: 'P3', date: '2024-12-11', title: 'a passing Term 4 repor
   expect(planHtml(plan).includes('This plan assumes you pass'), false, 'callout');
 });
 
-tc('TC-149', { persona: 'P2', date: '2024-12-17', todo: 'Q3', title: 'a failing Term 4 report (HL 35%) does not say "assumes you pass"', where: 'lib/festive-plan.ts:loadFestivePlan' }, async () => {
+tc('TC-149', { persona: 'P2', date: '2024-12-17', title: 'a failing Term 4 report (HL 35%) does not say "assumes you pass"; it says the marks are below the promotion rule and leads with "repeating" (decision 0049, Q3)', where: 'lib/festive-plan.ts:loadFestivePlan; lib/school-progress.ts:festiveStanding' }, async () => {
   expect(reportShowsPass([{ name: 'English Home Language', percentage: 35 }, ...[42, 55, 38, 33, 31, 36].map((p, i) => ({ name: `S${i}`, percentage: p }))]), false, 'pass check');
   const plan = await planOf(P2, '2024-12-20T20:00', { repeating: false });
-  expect(planHtml(plan).includes('This plan assumes you pass'), false, 'P2-29 callout');
+  const html = planHtml(plan);
+  expect([html.includes('This plan assumes you pass'), html.includes('below the Grade 10 promotion rule'), html.includes('not your official result'), /\bfail/i.test(html)], [false, true, true, false], 'P2-29 callout');
+  expect(plan.targetGrade, 11, 'the plan stays on the next grade until the learner switches (0049: no automatic switch)');
 });
 
 tc('TC-150', { persona: 'P1', title: 'fewer than 6 marks: pass unknown, plan assumes a pass', where: 'lib/school-progress.ts:reportShowsPass' }, () => {

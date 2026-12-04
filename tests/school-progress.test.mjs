@@ -486,3 +486,19 @@ test('the migration backfills analysis_jobs.academic_year with the same rule', a
   assert.match(sql, /extract\(month from d\.day\) <= 3 then 1/);
   assert.match(sql, /created_at at time zone 'Africa\/Johannesburg'/);
 });
+
+test('rolloverReportNote: "Did you pass?" notes a report below the rule, never as a fail; nothing otherwise (Q3)', async () => {
+  const { rolloverReportNote } = await import('../lib/school-progress.ts');
+  const below = rolloverReportNote({ grade: 10, result: 'below_pass' });
+  assert.match(below, /^Your Grade 10 Term 4 marks in Fundza are below the promotion rule/);
+  assert.match(below, /not your official result: your school decides/);
+  assert.doesNotMatch(below, /\bfail/i);
+  assert.equal(rolloverReportNote({ grade: 11, result: 'pass' }), null);
+  assert.equal(rolloverReportNote({ grade: 11, result: 'unknown' }), null);
+});
+
+test('the rollover dialog reads last year\'s Term 4 report and shows the note on the question step only', async () => {
+  const src = await readSource('components/RolloverDialog.tsx');
+  assert.match(src, /setReportNote\(\{ key: askKey, note: rolloverReportNote\(\{ grade: askGrade, result: festiveReportResult\(report, marks\) \}\) \}\)/);
+  assert.match(src, /prompt\?\.step === 'ask' && !prompt\.missed \? prompt\.year - 1 : null/);
+});

@@ -13,7 +13,7 @@ import {
   ACADEMIC_YEARS, PUBLIC_HOLIDAYS, SCHOOL_HOLIDAYS, calendarStatus, currentTerm, formatDay, formatShortDay, holidayOn,
   defaultUploadTerm, gradeYearChoice, isSchoolDay, ownPapersDone, papersLeft, matricStage, nextTerm, schoolYear, signUpSchoolYear, yearEndExamsDone,
 } from '../../../lib/school-calendar.ts';
-import { carryOverSubjects, rolloverErrorMessage, festiveBreak, gradeInSchoolYear, holidayStudyDays, rolloverPrompt } from '../../../lib/school-progress.ts';
+import { carryOverSubjects, rolloverErrorMessage, festiveBreak, festiveReportResult, gradeInSchoolYear, holidayStudyDays, isTerm4Label, rolloverPrompt, rolloverReportNote } from '../../../lib/school-progress.ts';
 import { isMissingSchema } from '../../../lib/schema-guard.ts';
 import * as questLib from '../../../lib/quest.ts';
 const { dayKey, monthGrid, msUntilNextDay, practiceDays, practisedToday, xpFromAttempts, levelFromXp, currentStreak } = questLib;
@@ -190,6 +190,16 @@ export class Learner {
     const enrolments = this.db.missingSchema ? null : this.db.tables.enrolments.filter((e) => e.student_id === this.studentId);
     if (!enrolments) return null;
     return rolloverPrompt({ enrolments, currentGrade: this.grade, joinedAt: this.student?.created_at, years: ACADEMIC_YEARS });
+  }
+
+  /** The note under "Did you pass?" (Q3), evaluated from components/RolloverDialog.tsx's report read. */
+  async rolloverNote(prompt = this.rolloverState()) {
+    if (!prompt || prompt.step !== 'ask' || prompt.missed) return null;
+    const { code } = slice('components/RolloverDialog.tsx', "const { data } = await supabase.from('analysis_jobs')", 'setReportNote({ key: askKey, note: rolloverReportNote(');
+    let note = null;
+    const run = new (Object.getPrototypeOf(async () => {}).constructor)('supabase', 'student', 'askYear', 'askGrade', 'askKey', 'cancelled', 'setReportNote', 'isTerm4Label', 'festiveReportResult', 'rolloverReportNote', code);
+    await run(this.client, { id: this.studentId }, prompt.year - 1, prompt.fromGrade, `${prompt.year - 1}:${prompt.fromGrade}`, false, (v) => { note = v.note; }, isTerm4Label, festiveReportResult, rolloverReportNote);
+    return note;
   }
 
   async rolloverPicker(toGrade) {

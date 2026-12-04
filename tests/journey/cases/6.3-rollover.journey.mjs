@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { ROOT, rawSlice, slice } from '../harness/source.mjs';
 import { dbAvailable, psqlTry, SEED, as, asAnon, STUDENT_A, STUDENT_B, USER_A } from '../db/local-db.mjs';
-import { ACADEMIC_YEARS, schoolYear } from '../../../lib/school-calendar.ts';
+import { ACADEMIC_YEARS, gradeYearChoice, schoolYear } from '../../../lib/school-calendar.ts';
 import { carryOverSubjects, normaliseSubjectName, rolloverPrompt } from '../../../lib/school-progress.ts';
 import { isMissingSchema } from '../../../lib/schema-guard.ts';
 
@@ -174,9 +174,38 @@ tc('TC-077', { persona: 'P1', date: '2024-01-17', bug: 'B1', title: 'a Dec 2023 
   expect(P1.learner.db.tables.enrolments.find((e) => e.academic_year === 2024)?.passed ?? null, null, '2024 enrolment passed (no false "repeating")');
 });
 
-tc('TC-078', { persona: 'E9', date: '2027-01-13', todo: 'Q1', title: 'an account created on 1 Jan 2027 as Grade 11 is asked "Did you pass to Grade 12?" on 13 Jan', where: 'app/setup/page.tsx' }, async () => {
+tc('TC-078', { persona: 'E9', date: '2027-01-13', title: 'an account created on 1 Jan 2027 says which year its grade is for: "2026" is asked "Did you pass to Grade 12?" on 13 Jan, "2027" is not (decision 0047, Q1)', where: 'app/setup/page.tsx; lib/school-calendar.ts:gradeYearChoice' }, async () => {
   const E9 = await timeline('E9');
-  expect(row(E9, '2027-01-13').actions.find((a) => a.startsWith('rollover shown')), 'rollover shown: Did you pass to Grade 12? (2027, step ask)', 'E9-03');
+  expect(row(E9, '2027-01-13').actions.find((a) => a.startsWith('rollover shown')), 'rollover shown: Did you pass to Grade 12? (2027, step ask)', 'E9-03 (answered "2026: the grade I am finishing")');
+  // The same sign-up answering "2027: the grade I start on 13 Jan".
+  const next = new Learner('TC078next');
+  await next.signUp('2027-01-01T10:00', { grade: 11, subjects: SUBJECTS7, gradeYear: 'next' });
+  next.at('2027-01-13T17:00');
+  expect([next.db.tables.enrolments.map((e) => `${e.academic_year} Gr ${e.grade}`).join(', '), next.rolloverState()], ['2027 Gr 11', null], 'next year: a 2027 Grade 11 enrolment and no rollover');
+  // The question is only asked between Term 4 and the next school year.
+  expect([gradeYearChoice(day('2027-01-01')) && `${gradeYearChoice(day('2027-01-01')).current.year}/${gradeYearChoice(day('2027-01-01')).next.year}`, gradeYearChoice(day('2027-01-13'))], ['2026/2027', null], 'window');
+});
+
+tc('X-Q3', { persona: 'P2', date: '2025-01-18', title: '"Did you pass?" notes a Term 4 report below the promotion rule, without calling it a fail or choosing for the learner (Q3)', where: 'components/RolloverDialog.tsx; lib/school-progress.ts:rolloverReportNote' }, async () => {
+  const fail = { 'English Home Language': 35, 'isiZulu First Additional Language': 45, 'Life Orientation': 55, Mathematics: 38, 'Physical Sciences': 32, Geography: 41, 'Life Sciences': 44 };
+  const l = new Learner('XQ3');
+  await l.signUp('2024-02-03T16:00', { grade: 10, subjects: SUBJECTS7 });
+  await l.upload('2024-12-17T17:00', { term: 'Term 4', marks: fail });
+  l.at('2025-01-18T17:00');
+  const prompt = l.rolloverState();
+  given(prompt?.step === 'ask' && prompt.year === 2025 && prompt.fromGrade === 10, 'asked about 2025 from Grade 10');
+  const note = await l.rolloverNote(prompt);
+  const html = renderToStaticMarkup(h(RolloverDialogView, { prompt, subjects: [], reportNote: note, onAnswer() {}, onToggle() {}, onSave() {}, onBack() {} }));
+  expect([html.includes('below the promotion rule'), html.includes('not your official result'), /\bfail/i.test(html), html.indexOf('Yes, I&#x27;m in Grade 11') < html.indexOf('repeating Grade 10')], [true, true, false, true], 'note, wording, both answers in the usual order');
+  // A passing report, or none, adds nothing.
+  const pass = new Learner('XQ3pass');
+  await pass.signUp('2024-02-03T16:00', { grade: 10, subjects: SUBJECTS7 });
+  await pass.upload('2024-12-17T17:00', { term: 'Term 4', marks: Object.fromEntries(Object.keys(fail).map((k) => [k, 62])) });
+  pass.at('2025-01-18T17:00');
+  const none = new Learner('XQ3none');
+  await none.signUp('2024-02-03T16:00', { grade: 10, subjects: SUBJECTS7 });
+  none.at('2025-01-18T17:00');
+  expect([await pass.rolloverNote(), await none.rolloverNote()], [null, null], 'pass / no report');
 });
 
 tc('TC-079', { persona: 'P2', title: 'a skipped school year still gets its enrolment row (0039: one row per learner per school year)', bug: 'B15', where: 'lib/school-progress.ts:rolloverPrompt; answer_missed_year (migration 20261203170000)' }, async () => {

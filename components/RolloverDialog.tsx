@@ -5,7 +5,7 @@ import { Button, FormError } from '@/components/ui';
 import { supabase } from '@/lib/supabase';
 import { ACADEMIC_YEARS } from '@/lib/school-calendar';
 import { isMissingSchema } from '@/lib/schema-guard';
-import { MIN_SUBJECTS, carryOverSubjects, rolloverErrorMessage, rolloverPrompt, type Enrolment, type RolloverPrompt } from '@/lib/school-progress';
+import { MIN_SUBJECTS, carryOverSubjects, festiveReportResult, isTerm4Label, rolloverErrorMessage, rolloverPrompt, rolloverReportNote, type Enrolment, type RolloverPrompt } from '@/lib/school-progress';
 
 export type RolloverSubject = { subject_id: string; name: string; is_compulsory: boolean; selected: boolean; carried: boolean; current: number; target: number };
 
@@ -14,10 +14,12 @@ export type RolloverSubject = { subject_id: string; name: string; is_compulsory:
  * preselected (decision 0039). Pure view; RolloverDialog loads and saves.
  */
 export function RolloverDialogView({
-  prompt, subjects, busy = false, error = '', onAnswer, onToggle, onSave, onBack,
+  prompt, subjects, reportNote = null, busy = false, error = '', onAnswer, onToggle, onSave, onBack,
 }: {
   prompt: RolloverPrompt;
   subjects: RolloverSubject[];
+  /** Last year's Term 4 report is below the promotion rule (rolloverReportNote); the learner still chooses. */
+  reportNote?: string | null;
   busy?: boolean;
   error?: string;
   onAnswer: (passed: boolean) => void;
@@ -45,6 +47,7 @@ export function RolloverDialogView({
           <>
             <h2 id="rollover-title">Did you pass to Grade {n + 1}?</h2>
             <p className="fd-year-dialog-lead">Last year you were in Grade {n}. Tell Fundza where you are now so your subjects, topics and exams match.</p>
+            {reportNote && <div className="fd-callout fd-year-dialog-note" role="note"><p>{reportNote}</p></div>}
             <FormError>{error}</FormError>
             <div className="fd-year-dialog-choices">
               <Button block onClick={() => onAnswer(true)} disabled={busy}>Yes, I&apos;m in Grade {n + 1}</Button>
@@ -87,6 +90,8 @@ export default function RolloverDialog({ student, onDone }: { student: { id: str
   const [reloads, setReloads] = useState(0);
   // Without answer_missed_year (migration 20261203170000 not applied) only this year is asked, as before.
   const [askMissedYears, setAskMissedYears] = useState(true);
+  // The note for one question (year and grade), so an old answer never shows on another question.
+  const [reportNote, setReportNote] = useState<{ key: string; note: string | null } | null>(null);
 
   useEffect(() => {
     const load = async () => {
@@ -98,6 +103,23 @@ export default function RolloverDialog({ student, onDone }: { student: { id: str
     };
     void load();
   }, [student.id, student.grade, student.created_at, askMissedYears, reloads]);
+
+  // "Did you pass?": last year's Term 4 report against the promotion rule, as on the festive plan (Q3).
+  const askYear = prompt?.step === 'ask' && !prompt.missed ? prompt.year - 1 : null;
+  const askGrade = prompt?.fromGrade ?? null;
+  const askKey = askYear != null && askGrade != null ? `${askYear}:${askGrade}` : null;
+  useEffect(() => {
+    if (askYear == null || askGrade == null || !askKey) return;
+    let cancelled = false;
+    const load = async () => {
+      const { data } = await supabase.from('analysis_jobs').select('term, academic_year, result, created_at').eq('student_id', student.id).eq('status', 'completed').eq('academic_year', askYear).order('created_at', { ascending: false }).limit(20);
+      const report = ((data || []) as Array<{ term: string | null; result: { subjects?: Array<{ name?: string; normalized_subject_name?: string | null; percentage?: number | null }> } | null }>).find((j) => isTerm4Label(j.term)) ?? null;
+      const marks = (report?.result?.subjects || []).map((x) => ({ name: String(x.normalized_subject_name || x.name || ''), percentage: typeof x.percentage === 'number' ? x.percentage : null }));
+      if (!cancelled) setReportNote({ key: askKey, note: rolloverReportNote({ grade: askGrade, result: festiveReportResult(report, marks) }) });
+    };
+    void load();
+    return () => { cancelled = true; };
+  }, [askKey, askYear, askGrade, student.id]);
 
   // Subject step: the new grade's catalogue with last year's subjects (matched by name) preselected.
   useEffect(() => {
@@ -173,6 +195,7 @@ export default function RolloverDialog({ student, onDone }: { student: { id: str
     <RolloverDialogView
       prompt={prompt}
       subjects={subjects}
+      reportNote={reportNote?.key === askKey ? reportNote.note : null}
       busy={busy}
       error={error}
       onAnswer={(passed) => void answer(passed)}
