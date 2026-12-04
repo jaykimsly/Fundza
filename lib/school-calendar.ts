@@ -10,14 +10,33 @@
  * (tests/school-year.test.mjs compares them with the migration seed rows).
  *
  * Sources:
+ * - 2023 (end of year only): DBE 2023 School Calendar, Government Gazette 46061 (Notice 1911), amended
+ *   for the 15 Dec 2023 public holiday; Term 1 uses the inland cluster dates and is unverified.
+ * - 2024 calendar: DBE 2024 School Calendar for Public Schools, Government Gazette 47192 (Notice 2339).
+ * - 2025 calendar: DBE 2025 Calendar for Public Schools, Government Gazette 47972 (Notice 2991).
  * - 2026 NSC final exams: DBE 2026 NSC timetable (written papers 13 Oct – 26 Nov 2026).
  * - 2026 calendar: DBE 2026 Calendar for Public Schools, Government Gazette 52177 (Notice 5901).
  * - 2027 calendar: DBE "Published 2027 School Calendar", Government Gazette 52178 (Notice 5902).
  * - Public holidays: Public Holidays Act 36 of 1994 (a Sunday holiday moves to the Monday).
+ *
+ * `today` is read from its local fields: browsers in South Africa, and on the server saWallClock()
+ * (lib/sa-time.ts).
  */
 
 export type Term = { year: number; term: 1 | 2 | 3 | 4; start: string; end: string };
 export const TERMS: Term[] = [
+  { year: 2023, term: 1, start: '2023-01-11', end: '2023-03-24' },
+  { year: 2023, term: 2, start: '2023-04-12', end: '2023-06-23' },
+  { year: 2023, term: 3, start: '2023-07-18', end: '2023-09-29' },
+  { year: 2023, term: 4, start: '2023-10-10', end: '2023-12-12' },
+  { year: 2024, term: 1, start: '2024-01-17', end: '2024-03-20' },
+  { year: 2024, term: 2, start: '2024-04-03', end: '2024-06-14' },
+  { year: 2024, term: 3, start: '2024-07-09', end: '2024-09-20' },
+  { year: 2024, term: 4, start: '2024-10-01', end: '2024-12-11' },
+  { year: 2025, term: 1, start: '2025-01-15', end: '2025-03-28' },
+  { year: 2025, term: 2, start: '2025-04-08', end: '2025-06-27' },
+  { year: 2025, term: 3, start: '2025-07-22', end: '2025-10-03' },
+  { year: 2025, term: 4, start: '2025-10-13', end: '2025-12-10' },
   { year: 2026, term: 1, start: '2026-01-14', end: '2026-03-27' },
   { year: 2026, term: 2, start: '2026-04-08', end: '2026-06-26' },
   { year: 2026, term: 3, start: '2026-07-21', end: '2026-09-23' },
@@ -63,21 +82,43 @@ export function currentTerm(today = new Date()): (Term & { week: number; weeks: 
   return { ...term, week: Math.floor((t - start) / (7 * DAY)) + 1, weeks: Math.ceil((end - start + DAY) / (7 * DAY)) };
 }
 
+/**
+ * The report term the uploader starts on when Fundza is not asking for one: the current term's, except
+ * in Term 4 before its last day, when the newest report a learner has is Term 3's (the Term 4 report
+ * comes on closing day). Outside a term, the final exam report.
+ */
+export function defaultUploadTerm(today = new Date()): string {
+  const term = currentTerm(today);
+  if (!term) return 'Final Exam';
+  return term.term === 4 && isoDay(today) < term.end ? 'Term 3' : `Term ${term.term}`;
+}
+
 export function nextTerm(today = new Date()): Term | null {
   const t = startOfDay(today).getTime();
   return TERMS.find((x) => toDate(x.start).getTime() > t) ?? null;
 }
 
 /**
- * NSC results per exam year. Provisional until the DBE confirms them: national announcement on
- * 11 Jan 2027, individual results on 12 Jan, re-mark and re-check applications until 25 Jan.
+ * NSC results per exam year, oldest first (matricStage takes the first row whose re-marks are still
+ * open). 2023-2025 are past and checked against official notices; 2026 is provisional until the DBE
+ * confirms it: national announcement on 11 Jan 2027, individual results on 12 Jan, re-mark and
+ * re-check applications until 25 Jan.
+ * - 2023: DBE (exams end 6 Dec 2023; results 18 Jan 2024, learners 19 Jan); re-marks close 2 Feb
+ *   2024 (WCED minute DEA 0012/2023).
+ * - 2024: last paper 28 Nov 2024 (KZN MEC statement; Cabinet said 27 Nov, the later date is used);
+ *   results 13 Jan 2025, learners 14 Jan; re-marks close 29 Jan 2025 (Vuk'uzenzele, DBE notice).
+ * - 2025: DBE (last paper 27 Nov 2025; results 12 Jan 2026, learners 13 Jan; re-marks close 27 Jan 2026).
  */
 export const NSC_RESULTS = [
+  { examYear: 2023, lastPaper: '2023-12-06', announced: '2024-01-18', released: '2024-01-19', remarkClose: '2024-02-02', verified: true },
+  { examYear: 2024, lastPaper: '2024-11-28', announced: '2025-01-13', released: '2025-01-14', remarkClose: '2025-01-29', verified: true },
+  { examYear: 2025, lastPaper: '2025-11-27', announced: '2026-01-12', released: '2026-01-13', remarkClose: '2026-01-27', verified: true },
   { examYear: 2026, lastPaper: '2026-11-26', announced: '2027-01-11', released: '2027-01-12', remarkClose: '2027-01-25', verified: false },
 ];
 
 export type MatricStage = {
-  stage: 'results_pending' | 'results_out';
+  /** results_pending: papers written; results_out: until re-marks close; finished: after that, not back at school. */
+  stage: 'results_pending' | 'results_out' | 'finished';
   examYear: number;
   released: string;
   remarkClose: string;
@@ -86,12 +127,14 @@ export type MatricStage = {
 };
 
 /**
- * Where a Grade 12 who wrote the NSC stands between finishing their papers and the end of re-marks.
- * An account created after the last paper is taken to belong to next year's matrics. When the
- * learner's enrolments are known, only one enrolled in Grade 12 in the exam year wrote it, so a
- * Grade 11 who moves up in January does not get last year's results. Without them (null, e.g.
- * before migration 20261203130000) the sign-up date alone decides. `papersDone` lets a learner whose
- * own last paper was earlier switch sooner.
+ * Where a Grade 12 who wrote the NSC stands: waiting for results after their papers, results out
+ * until re-marks close, then finished. An account created after the last paper is taken to belong
+ * to next year's matrics. When the learner's enrolments are known, only one enrolled in Grade 12 in
+ * the exam year wrote it, so a Grade 11 who moves up in January does not get last year's results;
+ * and "finished" needs them (a Grade 12 enrolment in the exam year and none later, so a learner
+ * repeating matric gets a normal Grade 12 year). Without enrolments (null, e.g. before migration
+ * 20261203130000) the sign-up date alone decides and the stage ends when re-marks close.
+ * `papersDone` lets a learner whose own last paper was earlier switch sooner.
  */
 export function matricStage(
   grade: number | null | undefined,
@@ -101,21 +144,44 @@ export function matricStage(
 ): MatricStage | null {
   if (grade !== 12) return null;
   const t = startOfDay(today).getTime();
+  const wrote = (r: (typeof NSC_RESULTS)[number]) =>
+    !(joinedAt && new Date(joinedAt).getTime() >= toDate(r.lastPaper).getTime() + DAY)
+    && (!enrolments || enrolments.some((e) => e.academic_year === r.examYear && e.grade === 12));
+  const stageOf = (stage: MatricStage['stage'], r: (typeof NSC_RESULTS)[number]): MatricStage => ({
+    stage, examYear: r.examYear, released: r.released, remarkClose: r.remarkClose,
+    daysToResults: Math.max(0, Math.ceil((toDate(r.released).getTime() - t) / DAY)), verified: r.verified,
+  });
+
   const nsc = NSC_RESULTS.find((r) => t <= toDate(r.remarkClose).getTime());
-  if (!nsc) return null;
-  const lastPaper = toDate(nsc.lastPaper).getTime();
-  if (joinedAt && new Date(joinedAt).getTime() >= lastPaper + DAY) return null;
-  if (enrolments && !enrolments.some((e) => e.academic_year === nsc.examYear && e.grade === 12)) return null;
-  if (!papersDone && t <= lastPaper) return null;
-  const released = toDate(nsc.released).getTime();
-  return {
-    stage: t < released ? 'results_pending' : 'results_out',
-    examYear: nsc.examYear,
-    released: nsc.released,
-    remarkClose: nsc.remarkClose,
-    daysToResults: Math.max(0, Math.ceil((released - t) / DAY)),
-    verified: nsc.verified,
-  };
+  if (nsc && wrote(nsc) && (papersDone || t > toDate(nsc.lastPaper).getTime())) {
+    return stageOf(t < toDate(nsc.released).getTime() ? 'results_pending' : 'results_out', nsc);
+  }
+  // After re-marks close: finished, unless enrolled again for a later year (repeating matric).
+  if (!enrolments) return null;
+  const done = [...NSC_RESULTS].sort((a, b) => b.examYear - a.examYear)
+    .find((r) => t > toDate(r.remarkClose).getTime() && wrote(r));
+  if (!done || enrolments.some((e) => e.academic_year > done.examYear)) return null;
+  return stageOf('finished', done);
+}
+
+/** Exam papers as /api/exam-dates returns them (lib/exam-dates.ts ExamDates). */
+type PapersForLearner = { term: { phase: string } | null; papers: Array<{ mine: boolean }>; subjectsKnown: boolean };
+
+/**
+ * Whether the learner still has papers to write: their own when their subjects are known, else any
+ * paper for the grade. Papers are upcoming only, so this turns false after the last one.
+ */
+export function papersLeft(dates: Pick<PapersForLearner, 'papers' | 'subjectsKnown'> | null | undefined): boolean {
+  if (!dates) return false;
+  return dates.subjectsKnown ? dates.papers.some((p) => p.mine) : dates.papers.length > 0;
+}
+
+/**
+ * In the NSC exam term with none of the learner's papers left, so they are waiting for results
+ * (matricStage `papersDone`). The home page and the app bar both use this, so they agree.
+ */
+export function ownPapersDone(dates: PapersForLearner | null | undefined): boolean {
+  return dates?.term?.phase === 'final_exams' && !papersLeft(dates);
 }
 
 export function formatDay(iso: string) {
@@ -146,6 +212,9 @@ export type AcademicYear = {
   verified: boolean;
 };
 export const ACADEMIC_YEARS: AcademicYear[] = [
+  { year: 2023, learners_start: '2023-01-11', learners_end: '2023-12-12', educators_start: '2023-01-09', educators_end: '2023-12-14', verified: false },
+  { year: 2024, learners_start: '2024-01-17', learners_end: '2024-12-11', educators_start: '2024-01-15', educators_end: '2024-12-13', verified: true },
+  { year: 2025, learners_start: '2025-01-15', learners_end: '2025-12-10', educators_start: '2025-01-13', educators_end: '2025-12-12', verified: true },
   { year: 2026, learners_start: '2026-01-14', learners_end: '2026-12-09', educators_start: '2026-01-12', educators_end: '2026-12-11', verified: true },
   { year: 2027, learners_start: '2027-01-13', learners_end: '2027-12-08', educators_start: '2027-01-11', educators_end: '2027-12-10', verified: true },
 ];
@@ -161,6 +230,18 @@ export type SchoolHoliday = {
   verified: boolean;
 };
 export const SCHOOL_HOLIDAYS: SchoolHoliday[] = [
+  { id: '2023-year-end-break', year: 2023, name: 'Year-end school holidays', start_date: '2023-12-13', end_date: '2024-01-16', kind: 'term_break', verified: true },
+  { id: '2024-term1-break', year: 2024, name: 'Term 1 school holidays', start_date: '2024-03-21', end_date: '2024-04-02', kind: 'term_break', verified: true },
+  { id: '2024-term2-break', year: 2024, name: 'Mid-year school holidays', start_date: '2024-06-15', end_date: '2024-07-08', kind: 'term_break', verified: true },
+  { id: '2024-term3-break', year: 2024, name: 'Term 3 school holidays', start_date: '2024-09-21', end_date: '2024-09-30', kind: 'term_break', verified: true },
+  { id: '2024-year-end-break', year: 2024, name: 'Year-end school holidays', start_date: '2024-12-12', end_date: '2025-01-14', kind: 'term_break', verified: true },
+  { id: '2025-term1-break', year: 2025, name: 'Term 1 school holidays', start_date: '2025-03-29', end_date: '2025-04-07', kind: 'term_break', verified: true },
+  { id: '2025-special-04-29', year: 2025, name: 'Special school holiday', start_date: '2025-04-29', end_date: '2025-04-29', kind: 'special', verified: true },
+  { id: '2025-special-04-30', year: 2025, name: 'Special school holiday', start_date: '2025-04-30', end_date: '2025-04-30', kind: 'special', verified: true },
+  { id: '2025-special-05-02', year: 2025, name: 'Special school holiday', start_date: '2025-05-02', end_date: '2025-05-02', kind: 'special', verified: true },
+  { id: '2025-term2-break', year: 2025, name: 'Mid-year school holidays', start_date: '2025-06-28', end_date: '2025-07-21', kind: 'term_break', verified: true },
+  { id: '2025-term3-break', year: 2025, name: 'Term 3 school holidays', start_date: '2025-10-04', end_date: '2025-10-12', kind: 'term_break', verified: true },
+  { id: '2025-year-end-break', year: 2025, name: 'Year-end school holidays', start_date: '2025-12-11', end_date: '2026-01-13', kind: 'term_break', verified: true },
   { id: '2026-term1-break', year: 2026, name: 'Term 1 school holidays', start_date: '2026-03-28', end_date: '2026-04-07', kind: 'term_break', verified: true },
   { id: '2026-special-06-15', year: 2026, name: 'Special school holiday', start_date: '2026-06-15', end_date: '2026-06-15', kind: 'special', verified: true },
   { id: '2026-term2-break', year: 2026, name: 'Mid-year school holidays', start_date: '2026-06-27', end_date: '2026-07-20', kind: 'term_break', verified: true },
@@ -179,6 +260,35 @@ export const SCHOOL_HOLIDAYS: SchoolHoliday[] = [
  */
 export type PublicHoliday = { date: string; name: string; observed_date: string; verified: boolean };
 export const PUBLIC_HOLIDAYS: PublicHoliday[] = [
+  { date: '2023-12-15', name: 'Rugby World Cup public holiday', observed_date: '2023-12-15', verified: true },
+  { date: '2023-12-16', name: 'Day of Reconciliation', observed_date: '2023-12-16', verified: true },
+  { date: '2023-12-25', name: 'Christmas Day', observed_date: '2023-12-25', verified: true },
+  { date: '2023-12-26', name: 'Day of Goodwill', observed_date: '2023-12-26', verified: true },
+  { date: '2024-01-01', name: "New Year's Day", observed_date: '2024-01-01', verified: true },
+  { date: '2024-03-21', name: 'Human Rights Day', observed_date: '2024-03-21', verified: true },
+  { date: '2024-03-29', name: 'Good Friday', observed_date: '2024-03-29', verified: true },
+  { date: '2024-04-01', name: 'Family Day', observed_date: '2024-04-01', verified: true },
+  { date: '2024-04-27', name: 'Freedom Day', observed_date: '2024-04-27', verified: true },
+  { date: '2024-05-01', name: "Workers' Day", observed_date: '2024-05-01', verified: true },
+  { date: '2024-05-29', name: 'National and provincial elections', observed_date: '2024-05-29', verified: true },
+  { date: '2024-06-16', name: 'Youth Day', observed_date: '2024-06-17', verified: true },
+  { date: '2024-08-09', name: "National Women's Day", observed_date: '2024-08-09', verified: true },
+  { date: '2024-09-24', name: 'Heritage Day', observed_date: '2024-09-24', verified: true },
+  { date: '2024-12-16', name: 'Day of Reconciliation', observed_date: '2024-12-16', verified: true },
+  { date: '2024-12-25', name: 'Christmas Day', observed_date: '2024-12-25', verified: true },
+  { date: '2024-12-26', name: 'Day of Goodwill', observed_date: '2024-12-26', verified: true },
+  { date: '2025-01-01', name: "New Year's Day", observed_date: '2025-01-01', verified: true },
+  { date: '2025-03-21', name: 'Human Rights Day', observed_date: '2025-03-21', verified: true },
+  { date: '2025-04-18', name: 'Good Friday', observed_date: '2025-04-18', verified: true },
+  { date: '2025-04-21', name: 'Family Day', observed_date: '2025-04-21', verified: true },
+  { date: '2025-04-27', name: 'Freedom Day', observed_date: '2025-04-28', verified: true },
+  { date: '2025-05-01', name: "Workers' Day", observed_date: '2025-05-01', verified: true },
+  { date: '2025-06-16', name: 'Youth Day', observed_date: '2025-06-16', verified: true },
+  { date: '2025-08-09', name: "National Women's Day", observed_date: '2025-08-09', verified: true },
+  { date: '2025-09-24', name: 'Heritage Day', observed_date: '2025-09-24', verified: true },
+  { date: '2025-12-16', name: 'Day of Reconciliation', observed_date: '2025-12-16', verified: true },
+  { date: '2025-12-25', name: 'Christmas Day', observed_date: '2025-12-25', verified: true },
+  { date: '2025-12-26', name: 'Day of Goodwill', observed_date: '2025-12-26', verified: true },
   { date: '2026-01-01', name: "New Year's Day", observed_date: '2026-01-01', verified: true },
   { date: '2026-03-21', name: 'Human Rights Day', observed_date: '2026-03-21', verified: true },
   { date: '2026-04-03', name: 'Good Friday', observed_date: '2026-04-03', verified: true },
@@ -209,6 +319,9 @@ export const PUBLIC_HOLIDAYS: PublicHoliday[] = [
 /** Year-end exam windows per grade (mirrors the year_end and nsc_final rows of public.assessment_windows). */
 export type YearEndWindow = { id: string; kind: 'year_end' | 'nsc_final'; grades: number[]; start_date: string; end_date: string; verified: boolean };
 export const YEAR_END_WINDOWS: YearEndWindow[] = [
+  { id: 'year-end-2023', kind: 'year_end', grades: [10, 11], start_date: '2023-11-06', end_date: '2023-12-01', verified: false },
+  { id: 'year-end-2024', kind: 'year_end', grades: [10, 11], start_date: '2024-11-04', end_date: '2024-11-29', verified: false },
+  { id: 'year-end-2025', kind: 'year_end', grades: [10, 11], start_date: '2025-11-03', end_date: '2025-11-28', verified: false },
   { id: 'nsc-2026', kind: 'nsc_final', grades: [12], start_date: '2026-10-13', end_date: '2026-11-26', verified: true },
   { id: 'year-end-2026', kind: 'year_end', grades: [10, 11], start_date: '2026-11-02', end_date: '2026-11-27', verified: false },
   { id: 'year-end-2027', kind: 'year_end', grades: [10, 11], start_date: '2027-11-01', end_date: '2027-11-26', verified: false },
@@ -259,6 +372,29 @@ export function nextBreak(today = new Date()): SchoolHoliday | null {
     .sort((a, b) => a.start_date.localeCompare(b.start_date))[0] ?? null;
 }
 
+/**
+ * The school year a sign-up belongs to: the current one, or the first seeded year when the day is
+ * before it (same fallback as public.school_year_of).
+ */
+export function signUpSchoolYear(today = new Date()): AcademicYear | null {
+  const t = startOfDay(today).getTime();
+  return schoolYear(today) ?? [...ACADEMIC_YEARS].sort((a, b) => a.year - b.year).find((y) => toDate(y.learners_start).getTime() > t) ?? null;
+}
+
+/**
+ * From the start of the current year's Term 4 until the next year starts, a grade given at sign-up or
+ * in the profile may be the grade the learner is finishing or the one they start next year, so they
+ * are asked which. Null when there is no choice. public.confirm_enrolment allows the same window.
+ */
+export function gradeYearChoice(today = new Date()): { current: AcademicYear; next: AcademicYear } | null {
+  const current = schoolYear(today);
+  const next = current && ACADEMIC_YEARS.find((y) => y.year === current.year + 1);
+  if (!current || !next) return null;
+  const term4 = TERMS.find((x) => x.year === current.year && x.term === 4);
+  const from = term4 ? toDate(term4.start).getTime() : toDate(current.learners_end).getTime() + DAY;
+  return startOfDay(today).getTime() >= from ? { current, next } : null;
+}
+
 /** True on a weekday when learners are at school: inside the school year and not a holiday of any kind. */
 export function isSchoolDay(today = new Date()): boolean {
   const year = schoolYear(today);
@@ -279,12 +415,21 @@ export function yearEndExamsDone(
   today = new Date(),
   windows: Array<Pick<YearEndWindow, 'kind' | 'grades' | 'end_date'>> = YEAR_END_WINDOWS,
 ): boolean {
-  if (grade == null) return false;
+  return !!yearEndWindowDone(grade, today, windows);
+}
+
+/** The finished year-end window behind yearEndExamsDone(), so callers can tell whether its dates are verified. */
+export function yearEndWindowDone<W extends Pick<YearEndWindow, 'kind' | 'grades' | 'end_date'> = YearEndWindow>(
+  grade: number | null | undefined,
+  today = new Date(),
+  windows: W[] = YEAR_END_WINDOWS as unknown as W[],
+): W | null {
+  if (grade == null) return null;
   const year = schoolYear(today);
-  if (!year) return false;
+  if (!year) return null;
   const kind = grade === 12 ? 'nsc_final' : 'year_end';
   const t = startOfDay(today).getTime();
-  return windows.some((w) => w.kind === kind && w.grades.includes(grade) && Number(w.end_date.slice(0, 4)) === year.year && t > toDate(w.end_date).getTime());
+  return windows.find((w) => w.kind === kind && w.grades.includes(grade) && Number(w.end_date.slice(0, 4)) === year.year && t > toDate(w.end_date).getTime()) ?? null;
 }
 
 /** The term that starts the day after a break ends (Term 1 when the break runs into January). */
@@ -331,7 +476,10 @@ export type CalendarStatus = {
 /**
  * What a day is when it is not a normal teaching day for the grade, or null to show the term and
  * week. Order: public holiday, special school holiday, term break, year-end exams done. Grade 12
- * matric stages (matricStage) take priority over this and are applied by the caller.
+ * matric stages (matricStage) take priority over this and are applied by the caller. A Grade 12 who
+ * wrote the NSC always gets a matric stage after their papers, so "Year-end exams done" is never
+ * shown to Grade 12: the only ones left are learners who did not write it (an account made after the
+ * last paper, or next year's Grade 12), and they are treated as next year's matrics (B14).
  */
 export function calendarStatus(grade: number | null | undefined, today = new Date()): CalendarStatus | null {
   const status = rawCalendarStatus(grade, today);
@@ -357,12 +505,14 @@ function rawCalendarStatus(grade: number | null | undefined, today: Date): Calen
     };
   }
   const year = schoolYear(today);
-  if (year && yearEndExamsDone(grade, today) && startOfDay(today).getTime() <= toDate(year.learners_end).getTime()) {
+  const ended = grade === 12 ? null : yearEndWindowDone(grade, today, YEAR_END_WINDOWS);
+  if (year && ended && startOfDay(today).getTime() <= toDate(year.learners_end).getTime()) {
     return {
       kind: 'exams_done',
       label: `Year-end exams done · school closes ${formatShortDay(year.learners_end)}`,
       sentence: `Year-end exams done · school closes ${formatDay(year.learners_end)}`,
-      verified: year.verified,
+      // Provisional when either the school year or the exam window that ended is unverified.
+      verified: year.verified && ended.verified,
     };
   }
   return null;

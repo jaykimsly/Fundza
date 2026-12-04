@@ -1,6 +1,6 @@
 'use client';
 
-import { currentTerm, type MatricStage } from '@/lib/school-calendar';
+import { defaultUploadTerm, type MatricStage } from '@/lib/school-calendar';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
@@ -19,13 +19,13 @@ function safeName(name: string) { return name.replace(/[^a-zA-Z0-9._-]/g, '_').s
 
 export default function DocumentUploader({ studentId, matric, asked, onAnalysisComplete }: Props) {
   // Default to the term we are in now (from the school calendar).
-  const [term, setTerm] = useState(() => { const t = currentTerm(); return t ? `Term ${t.term}` : 'Final Exam'; });
+  const [term, setTerm] = useState(() => defaultUploadTerm());
   const termPicked = useRef(false);
   // A matric who has finished writing has no Term 4 report: their next result is the NSC statement,
   // and until then their latest report is the Term 3 (trial exams) one.
   useEffect(() => {
     if (!matric || termPicked.current) return;
-    setTerm(matric.stage === 'results_out' ? NSC_RESULTS_TERM : 'Term 3');
+    setTerm(matric.stage === 'results_pending' ? 'Term 3' : NSC_RESULTS_TERM);
   }, [matric]);
   useEffect(() => {
     if (!asked || matric || termPicked.current) return;

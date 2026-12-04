@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { ACADEMIC_YEARS, SCHOOL_HOLIDAYS, PUBLIC_HOLIDAYS, TERMS } from '../lib/school-calendar.ts';
 import {
   rolloverPrompt, carryOverSubjects, reportPrompt, reportAcademicYear, reportShowsPass, snoozeUntil,
-  festiveBreak, holidayStudyDays, spreadSessions, festiveSessions, MIN_SUBJECTS, rolloverErrorMessage,
+  festiveBreak, holidayStudyDays, spreadSessions, festiveSessions, MIN_SUBJECTS, rolloverErrorMessage, gradeInSchoolYear,
 } from '../lib/school-progress.ts';
+import { gradeYearChoice, signUpSchoolYear } from '../lib/school-calendar.ts';
 
 const day = (iso) => new Date(`${iso}T09:00:00`);
 const years = ACADEMIC_YEARS;
@@ -20,9 +21,23 @@ test('rollover: not asked before learners_start of the new year', () => {
 test('rollover: Grade 10 and 11 are asked on learners_start when their latest year is earlier', () => {
   for (const grade of [10, 11]) {
     const p = rolloverPrompt({ enrolments: [enrolled(2026, grade)], currentGrade: grade, today: day('2027-01-13'), years });
-    assert.deepEqual(p, { year: 2027, fromGrade: grade, step: 'ask', toGrade: null, passed: null, verified: true });
+    assert.deepEqual(p, { year: 2027, fromGrade: grade, step: 'ask', toGrade: null, passed: null, verified: true, missed: false });
   }
   assert.equal(rolloverPrompt({ enrolments: [enrolled(2026, 10)], currentGrade: 10, today: day('2027-03-01'), years })?.step, 'ask');
+});
+
+test('rollover: a school year with no sign-in is asked about first, oldest first (B15)', () => {
+  // Grade 10 in 2025, no sign-in in 2026: "In 2026, did you pass to Grade 11?" before 2027's question.
+  const p = rolloverPrompt({ enrolments: [enrolled(2025, 10)], currentGrade: 10, today: day('2027-01-20'), years });
+  assert.deepEqual(p, { year: 2026, fromGrade: 10, step: 'ask', toGrade: null, passed: null, verified: true, missed: true });
+  const after = rolloverPrompt({ enrolments: [enrolled(2025, 10), enrolled(2026, 11, { passed: true })], currentGrade: 10, today: day('2027-01-20'), years });
+  assert.deepEqual([after.year, after.fromGrade, after.missed], [2027, 11, false]);
+  // No enrolment rows: the year they joined counts as their latest year.
+  assert.equal(rolloverPrompt({ enrolments: [], currentGrade: 10, joinedAt: '2025-03-01T08:00:00Z', today: day('2027-01-20'), years })?.year, 2026);
+  // Reaching Grade 12 in the missed year ends the rollover; the matric stages take over.
+  assert.equal(rolloverPrompt({ enrolments: [enrolled(2025, 11), enrolled(2026, 12, { passed: true })], currentGrade: 11, today: day('2027-01-20'), years }), null);
+  // Without the missed-year RPC (its migration not applied) the dialog asks for this year only, as before.
+  assert.deepEqual(rolloverPrompt({ enrolments: [enrolled(2025, 10)], currentGrade: 10, today: day('2027-01-20'), years, askMissedYears: false })?.year, 2027);
 });
 
 test('rollover: Grade 12 is never asked', () => {
@@ -102,6 +117,17 @@ test('3 Dec 2026: no prompt once the Term 3 report is uploaded', () => {
 
 test('9 Dec 2026 (closing day): ask for the Term 4 report', () => {
   assert.equal(reportPrompt({ currentGrade: 10, enrolments: g10, uploads: [], today: day('2026-12-09'), years, terms })?.term, 4);
+});
+
+test('a learner who uploaded Term 3 early is still asked for Term 4 on closing day (B2)', () => {
+  const term3 = [{ term: 'Term 3', academic_year: 2026 }];
+  // Nothing to ask during Term 4, so no Term 3 alert either...
+  assert.equal(reportPrompt({ currentGrade: 10, enrolments: g10, uploads: term3, today: day('2026-12-03'), years, terms }), null);
+  // ...but closing day asks for the Term 4 report, which drafts the "School closes today" alert.
+  const p = reportPrompt({ currentGrade: 10, enrolments: g10, uploads: term3, today: day('2026-12-09'), years, terms });
+  assert.equal(p?.term, 4);
+  assert.equal(p?.closingDay, '2026-12-09');
+  assert.equal(p?.snoozedUntil, null);
 });
 
 test('10 Dec 2026 (holidays): ask for the 2026 Term 4 report under Grade 10', () => {
@@ -215,6 +241,43 @@ test('plan sessions: report gaps first (weakest first), then preview topics inte
 const readSource = async (path) => (await import('node:fs/promises')).readFile(path, 'utf8');
 const ENROLMENTS_MIGRATION = 'supabase/migrations/20261203130000_enrolments_and_report_prompts.sql';
 
+/** The body of a function as the last migration that (re)defines it leaves it. */
+async function latestDefinition(name) {
+  const { readdir } = await import('node:fs/promises');
+  const files = (await readdir('supabase/migrations')).filter((f) => f.endsWith('.sql')).sort();
+  let body = '';
+  for (const file of files) {
+    const sql = await readSource(`supabase/migrations/${file}`);
+    for (const m of sql.matchAll(new RegExp(`create or replace function public\\.${name}\\b[\\s\\S]*?\\n\\$\\$;`, 'g'))) body = m[0];
+  }
+  return body;
+}
+
+// Migrations already applied to production (2026-12-03). Supabase never re-runs an applied file,
+// so an edit here would silently never reach production: change behaviour in a new migration.
+const APPLIED_MIGRATIONS = {
+  '20260908213300_remote_baseline.sql': 'e288676ada3b05a9',
+  '20260908213301_remote_storage_baseline.sql': '021eabb31df6dcd2',
+  '20261109120000_harden_v2_security.sql': '20b813db01afe332',
+  '20261109120100_fix_analysis_job_statuses.sql': '7725110120f45bad',
+  '20261109120200_students_auth_user_unique.sql': 'bac0179054c156f6',
+  '20261109120300_students_unlisted_school.sql': '2cadb40e983e0f88',
+  '20261109120400_students_theme.sql': '62e644dd5b3c1cd1',
+  '20261109120500_schools_district_no_default.sql': 'f76a1ed4754b19ec',
+  '20261109120600_national_school_catalogue.sql': 'c7862d5c4bad229d',
+  '20261109120700_assessment_calendar_rewrites_alerts.sql': '10b7763ee5ce33ee',
+  '20261203120000_school_year_calendar.sql': '3aff5689871f7c8d',
+  '20261203130000_enrolments_and_report_prompts.sql': '402ce25e6f5727c1',
+};
+
+test('migrations already applied to production are never edited', async () => {
+  const { createHash } = await import('node:crypto');
+  for (const [file, hash] of Object.entries(APPLIED_MIGRATIONS)) {
+    const sha = createHash('sha256').update(await readSource(`supabase/migrations/${file}`)).digest('hex').slice(0, 16);
+    assert.equal(sha, hash, `${file} changed after it was applied; put the change in a new migration`);
+  }
+});
+
 test('learners only read enrolments; writes go through confirm_enrolment and answer_rollover', async () => {
   const sql = await readSource(ENROLMENTS_MIGRATION);
   for (const table of ['enrolments', 'enrolment_subjects']) {
@@ -238,10 +301,11 @@ test('the closing-day Term 4 reminder is not written ahead of its date as a seco
   assert.doesNotMatch(await readSource('lib/report-prompt.ts'), /t4:reminder/);
 });
 
-test('confirm_enrolment accepts only the current school year and at least MIN_SUBJECTS subjects', async () => {
-  const sql = await readSource(ENROLMENTS_MIGRATION);
-  const body = /create or replace function public\.confirm_enrolment[\s\S]*?\n\$\$;/.exec(sql)?.[0] ?? '';
-  assert.match(body, /p_year is distinct from public\.school_year_of\(/);
+test('confirm_enrolment accepts the current school year, next year only from setup or profile in Term 4, and at least MIN_SUBJECTS subjects', async () => {
+  const body = await latestDefinition('confirm_enrolment');
+  assert.match(body, /v_current integer := public\.school_year_of\(/);
+  assert.match(body, /if p_year = v_current \+ 1 then[\s\S]*p_source not in \('setup', 'profile'\)[\s\S]*term = 4 and start_date <= v_today/);
+  assert.match(body, /elsif p_year is distinct from v_current then/);
   assert.equal(Number(/array_length\(v_ids, 1\), 0\) < (\d+)/.exec(body)?.[1]), MIN_SUBJECTS);
   for (const file of ['components/RolloverDialog.tsx', 'app/setup/page.tsx', 'app/profile/edit/page.tsx']) {
     const src = await readSource(file);
@@ -255,6 +319,7 @@ test('rollover errors never show the database message', () => {
   assert.equal(rolloverErrorMessage(db('Choose at least 6 subjects'), 'subjects', 11), `Choose at least ${MIN_SUBJECTS} subjects.`);
   assert.equal(rolloverErrorMessage(db('A subject is not offered in Grade 11'), 'subjects', 11), "One of these subjects isn't offered in Grade 11. Untick it and try again.");
   assert.match(rolloverErrorMessage(db('Only the current school year can be confirmed'), 'ask'), /^The school year changed/);
+  assert.match(rolloverErrorMessage(db('Only the current or next school year can be confirmed'), 'subjects', 11), /^The school year changed/);
   assert.match(rolloverErrorMessage(db('This school year is already confirmed'), 'ask'), /already saved/);
   const leak = 'duplicate key value violates unique constraint "enrolments_pkey"';
   assert.equal(rolloverErrorMessage(db(leak), 'subjects', 11), 'We could not save your subjects. Try again.');
@@ -264,4 +329,160 @@ test('rollover errors never show the database message', () => {
 
 test('the rollover dialog does not render error.message', async () => {
   assert.doesNotMatch(await readSource('components/RolloverDialog.tsx'), /\.message\b/);
+});
+
+// --- Signing up for next year's grade (B1) ----------------------------------------------------
+
+test('the school-year question is asked from Term 4 until the next year starts', () => {
+  assert.equal(gradeYearChoice(day('2026-10-05')), null);
+  const c = gradeYearChoice(day('2026-10-06'));
+  assert.equal(c?.current.year, 2026);
+  assert.equal(c?.next.year, 2027);
+  assert.equal(gradeYearChoice(day('2026-12-20'))?.next.year, 2027);
+  assert.equal(gradeYearChoice(day('2027-01-12'))?.next.year, 2027);
+  assert.equal(gradeYearChoice(day('2027-01-13')), null);
+  // No seeded year after 2027 yet: nothing to choose in Term 4 2027.
+  assert.equal(gradeYearChoice(day('2027-11-01')), null);
+});
+
+test('a sign-up before the first seeded year belongs to that year', () => {
+  // 2023 is the first seeded year (learners start 11 Jan 2023).
+  assert.equal(signUpSchoolYear(day('2022-12-15'))?.year, 2023);
+  assert.equal(signUpSchoolYear(day('2025-12-15'))?.year, 2025);
+  assert.equal(signUpSchoolYear(day('2026-12-15'))?.year, 2026);
+});
+
+test('signed up in December for next year\'s Grade 11: no January rollover question', () => {
+  const nextYearOnly = [enrolled(2027, 11)];
+  assert.equal(rolloverPrompt({ enrolments: nextYearOnly, currentGrade: 11, joinedAt: '2026-12-15T10:00:00Z', today: day('2026-12-20'), years }), null);
+  assert.equal(rolloverPrompt({ enrolments: nextYearOnly, currentGrade: 11, joinedAt: '2026-12-15T10:00:00Z', today: day('2027-01-13'), years }), null);
+});
+
+test('signed up for next year\'s Grade 11: asked for the Grade 10 report of the year ending', () => {
+  const nextYearOnly = [enrolled(2027, 11)];
+  const p = reportPrompt({ currentGrade: 11, enrolments: nextYearOnly, uploads: [], today: day('2026-12-15'), years, terms });
+  assert.equal(p?.academicYear, 2026);
+  assert.equal(p?.term, 4);
+  assert.equal(p?.grade, 10);
+  // In Term 4 before closing day: the Term 3 report, also as Grade 10.
+  assert.equal(reportPrompt({ currentGrade: 11, enrolments: nextYearOnly, uploads: [], today: day('2026-11-02'), years, terms })?.grade, 10);
+});
+
+test('signed up for next year\'s Grade 10 (a Grade 9 now): no report is asked for', () => {
+  assert.equal(reportPrompt({ currentGrade: 10, enrolments: [enrolled(2027, 10)], uploads: [], today: day('2026-12-15'), years, terms }), null);
+});
+
+test('the grade being finished this school year drives the festive plan', () => {
+  assert.equal(gradeInSchoolYear([enrolled(2027, 11)], 2026, 11), null);
+  assert.equal(gradeInSchoolYear([enrolled(2026, 10), enrolled(2027, 11)], 2026, 11), 10);
+  assert.equal(gradeInSchoolYear([enrolled(2026, 11)], 2026, 11), 11);
+  assert.equal(gradeInSchoolYear(null, 2026, 11), 11);
+  assert.equal(gradeInSchoolYear([], 2026, 11), 11);
+});
+
+// --- Festive plan: a report below the pass rule, and the repeating switch (B6) ---------------
+
+test('festiveReportResult: pass, below the rule, or unknown (no Term 4 report or too few marks)', async () => {
+  const { festiveReportResult } = await import('../lib/school-progress.ts');
+  const marks = (hl) => [['English Home Language', hl], ['isiZulu First Additional Language', 41], ['Mathematical Literacy', 40], ['Life Orientation', 55], ['History', 36], ['Geography', 33], ['Life Sciences', 31]].map(([name, percentage]) => ({ name, percentage }));
+  assert.equal(festiveReportResult({ term: 'Term 4' }, marks(44)), 'pass');
+  assert.equal(festiveReportResult({ term: 'Final Exam' }, marks(35)), 'below_pass');
+  assert.equal(festiveReportResult({ term: 'Term 3' }, marks(35)), 'unknown');
+  assert.equal(festiveReportResult(null, []), 'unknown');
+  assert.equal(festiveReportResult({ term: 'Term 4' }, marks(35).slice(0, 5)), 'unknown');
+});
+
+test('festiveStanding: a report below the rule is not shown as "assumes you pass", and never as a fail', async () => {
+  const { festiveStanding } = await import('../lib/school-progress.ts');
+  const below = festiveStanding({ grade: 10, repeating: false, result: 'below_pass' });
+  assert.match(below.message, /below the Grade 10 promotion rule/);
+  assert.match(below.message, /not your official result/);
+  assert.doesNotMatch(below.message, /assumes you pass|\bfail/i);
+  assert.equal(below.action, "I'm repeating Grade 10");
+  assert.equal(below.primary, true);
+  assert.match(festiveStanding({ grade: 10, repeating: false, result: 'unknown' }).message, /assumes you pass to Grade 11/);
+  assert.equal(festiveStanding({ grade: 10, repeating: false, result: 'pass' }), null);
+});
+
+test('festiveStanding: a learner on "repeating" can always switch back, even after a passing report', async () => {
+  const { festiveStanding } = await import('../lib/school-progress.ts');
+  for (const result of ['pass', 'below_pass', 'unknown']) {
+    const s = festiveStanding({ grade: 11, repeating: true, result });
+    assert.match(s.message, /repeating Grade 11/);
+    assert.equal(s.action, 'Plan for Grade 12 instead');
+  }
+});
+
+test('the home festive card follows the repeating switch', async () => {
+  const card = await readSource('components/FestivePlan.tsx');
+  assert.match(card, /repeating \? `Your Grade \$\{grade\} catch-up plan`/);
+  assert.match(await readSource('app/page.tsx'), /repeating=\{festiveRepeating\}/);
+});
+
+test('a Grade 12 never sees "Year-end exams done": writers get the matric stage, late joiners did not write (B14)', async () => {
+  const { calendarStatus, matricStage } = await import('../lib/school-calendar.ts');
+  const today = new Date('2026-12-03T10:00:00+02:00');
+  assert.equal(calendarStatus(12, today), null);
+  assert.equal(matricStage(12, { today, joinedAt: '2026-11-30T08:00:00Z' }), null, 'joined after the last paper');
+  assert.equal(matricStage(12, { today, joinedAt: '2026-08-17T08:00:00Z' })?.stage, 'results_pending', 'wrote it');
+});
+
+// --- Report alerts go read once they are out of date (B11) -----------------------------------
+
+test('openReportAlertPrefix keeps only the report asked for now, and none while snoozed', async () => {
+  const { openReportAlertPrefix, reportPromptState } = await import('../lib/school-progress.ts');
+  const g11 = [enrolled(2026, 11)];
+  const state = (iso, { uploads = [], snoozes = [] } = {}) => reportPromptState(
+    { enrolments: { data: g11 }, jobs: { data: uploads }, snoozes: { data: snoozes } },
+    { schema: 'ready', currentGrade: 11, today: day(iso), years, terms },
+  );
+  // Term 4 before closing day: the Term 3 alert stays.
+  assert.equal(openReportAlertPrefix(state('2026-12-03')), 'report:2026:t3');
+  // Closing day: Term 3 is no longer asked for, so its alert goes read; Term 4 stays.
+  assert.equal(openReportAlertPrefix(state('2026-12-09')), 'report:2026:t4');
+  // Snoozed: nothing stays unread (a new alert comes when the snooze ends).
+  assert.equal(openReportAlertPrefix(state('2026-12-15', { snoozes: [{ academic_year: 2026, term: 4, snoozed_until: '2026-12-18T19:00:00' }] })), null);
+  // Uploaded: nothing asked, so nothing stays.
+  assert.equal(openReportAlertPrefix(state('2026-12-15', { uploads: [{ term: 'Term 4', academic_year: 2026 }] })), null);
+  // After Term 1 of the next year the prompt ends; never-uploaded alerts go read (E5 in the scenarios).
+  assert.equal(openReportAlertPrefix(state('2027-03-20')), null);
+  // The prefix also covers the "after a snooze" alerts of the same report.
+  assert.ok('report:2026:t4:after-2026-12-18'.startsWith(openReportAlertPrefix(state('2026-12-20'))));
+});
+
+test('alerts and snoozes close out-of-date report alerts; the old upload-only close is gone', async () => {
+  const lib = await readSource('lib/report-prompt.ts');
+  assert.match(lib, /export async function closeStaleReportAlerts/);
+  assert.match(lib, /if \(!state\.enabled\) return;/);
+  assert.match(lib, /\.not\('dedupe_key', 'like', `\$\{keep\}%`\)/);
+  assert.doesNotMatch(lib, /closeUploadedReportAlerts/);
+  assert.match(await readSource('app/api/alerts/route.ts'), /closeStaleReportAlerts\(supabase, learner\.studentId, report\)/);
+  assert.match(await readSource('app/api/report-prompt/route.ts'), /closeStaleReportAlerts\(supabase, learner\.studentId, \{ enabled, prompt: snoozed/);
+});
+
+// --- Uploads without academic_year are filed like the backfill (B12) ------------------------
+
+test('a job without academic_year counts under the same year the migration backfill gives it', () => {
+  const g10 = [enrolled(2026, 10)];
+  // A 2026 Term 4 report uploaded on 20 Jan 2027 (Term 1) before the migration: last year's report.
+  const t4 = [{ term: 'Term 4', academic_year: null, created_at: '2027-01-20T08:00:00Z' }];
+  assert.equal(reportPrompt({ currentGrade: 10, enrolments: g10, uploads: t4, today: day('2027-01-25'), years, terms }), null);
+  // Labelled "Final Exam", uploaded on closing day: this year's.
+  const fin = [{ term: 'Final Exam', academic_year: null, created_at: '2026-12-09T15:00:00Z' }];
+  assert.equal(reportPrompt({ currentGrade: 10, enrolments: g10, uploads: fin, today: day('2026-12-10'), years, terms }), null);
+});
+
+test('before the first seeded year a January-March Term 4 report is last year\'s, as in the SQL backfill', () => {
+  assert.equal(reportAcademicYear('Term 4', day('2022-02-10'), years, terms), 2021);
+  assert.equal(reportAcademicYear('Final Exam', day('2022-03-31'), years, terms), 2021);
+  assert.equal(reportAcademicYear('Term 4', day('2022-11-10'), years, terms), 2022);
+  assert.equal(reportAcademicYear('Term 2', day('2022-02-10'), years, terms), 2022);
+});
+
+test('the migration backfills analysis_jobs.academic_year with the same rule', async () => {
+  const sql = await readSource('supabase/migrations/20261203130000_enrolments_and_report_prompts.sql');
+  assert.match(sql, /update public\.analysis_jobs j\s+set academic_year = case/);
+  assert.match(sql, /when t1\.end_date is not null and d\.day <= t1\.end_date then y\.year - 1/);
+  assert.match(sql, /extract\(month from d\.day\) <= 3 then 1/);
+  assert.match(sql, /created_at at time zone 'Africa\/Johannesburg'/);
 });

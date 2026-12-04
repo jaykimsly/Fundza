@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseServer } from '@/lib/supabase-server';
 import { learnerContext } from '@/lib/exam-dates';
-import { loadReportPrompt } from '@/lib/report-prompt';
+import { closeStaleReportAlerts, loadReportPrompt } from '@/lib/report-prompt';
 import { snoozeUntil } from '@/lib/school-progress';
 
 export const runtime = 'nodejs';
@@ -37,5 +37,8 @@ export async function POST(request: NextRequest) {
     { onConflict: 'student_id,academic_year,term' },
   );
   if (error) return NextResponse.json({ error: 'Could not snooze the reminder.' }, { status: 500 });
-  return NextResponse.json({ prompt: { ...prompt, snoozedUntil: until.toISOString() } });
+  const snoozed = { ...prompt, snoozedUntil: until.toISOString() };
+  // The banner hides, so its alert goes read too; a new one comes when the snooze ends.
+  await closeStaleReportAlerts(supabase, learner.studentId, { enabled, prompt: snoozed, uploaded: [], expiredSnooze: null });
+  return NextResponse.json({ prompt: snoozed });
 }

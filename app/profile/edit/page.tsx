@@ -5,10 +5,12 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import AppLoader from '@/components/AppLoader';
 import ProfileMediaUploader from '@/components/ProfileMediaUploader';
+import GradeYearField, { type GradeYear } from '@/components/GradeYearField';
+import { loadEnrolmentYears } from '@/lib/enrolment-history';
 import { Badge, Button, FormError, PageHeader, Panel, SelectField, TextField } from '@/components/ui';
 import { supabase } from '@/lib/supabase';
 import type { Grade, School, SubjectCatalog } from '@/types';
-import { schoolYear } from '@/lib/school-calendar';
+import { gradeYearChoice, schoolYear } from '@/lib/school-calendar';
 import { MIN_SUBJECTS } from '@/lib/school-progress';
 import { isMissingSchema } from '@/lib/schema-guard';
 
@@ -39,6 +41,10 @@ export default function EditProfilePage() {
   const [unlistedSchoolName, setUnlistedSchoolName] = useState('');
   const [province, setProvince] = useState('');
   const [selectedGrade, setSelectedGrade] = useState('');
+  // From Term 4 to the next school year, a changed grade may be for the year ending or the next one.
+  const [yearChoice] = useState(() => gradeYearChoice());
+  const [gradeYear, setGradeYear] = useState<GradeYear>('');
+  const [hasNextYear, setHasNextYear] = useState(false);
   const [careerPathway, setCareerPathway] = useState('university');
   const [targetDegree, setTargetDegree] = useState('');
   const [targetUni, setTargetUni] = useState('');
@@ -95,6 +101,9 @@ export default function EditProfilePage() {
       setUnlistedSchoolName(currentStudent.unlisted_school_name || '');
       setProvince(currentStudent.school_province || '');
       setSelectedGrade(currentStudent.grade_id || '');
+      // Already enrolled for next year (gave next year's grade at setup or here): keep editing that year.
+      const enrolments = yearChoice ? await loadEnrolmentYears(supabase, currentStudent.id) : null;
+      if (yearChoice && enrolments?.some((e) => e.academic_year === yearChoice.next.year)) { setHasNextYear(true); setGradeYear('next'); }
       setCareerPathway(currentStudent.career_pathway || 'university');
       setTargetDegree(currentStudent.target_degree || '');
       setTargetUni(currentStudent.target_university || '');
@@ -105,7 +114,7 @@ export default function EditProfilePage() {
       setLoading(false);
     };
     load().catch((loadError) => { console.error(loadError); setError('We could not load your profile. Please refresh the page.'); setLoading(false); });
-  }, [router]);
+  }, [router, yearChoice]);
 
   const changeGrade = async (gradeId: string) => {
     setSelectedGrade(gradeId);
@@ -118,11 +127,14 @@ export default function EditProfilePage() {
   };
 
   const chosen = useMemo(() => subjects.filter((s) => s.selected), [subjects]);
+  // Ask when the grade changes in the window, or when the learner is already enrolled for next year.
+  const askGradeYear = !!yearChoice && (hasNextYear || (!!student && selectedGrade !== (student.grade_id || '')));
   const available = useMemo(() => subjects.filter((s) => !s.selected), [subjects]);
 
   const validate = () => {
     if (!name.trim()) return 'Enter your full name.';
     if (!selectedGrade) return 'Choose your grade.';
+    if (askGradeYear && !gradeYear) return 'Choose which school year your grade is for.';
     if (schoolChoice === UNLISTED) {
       if (unlistedSchoolName.trim().length < 3) return 'Type the name of your school.';
       if (!province) return "Choose your school's province.";
@@ -139,6 +151,14 @@ export default function EditProfilePage() {
     try {
       const listed = schoolChoice && schoolChoice !== UNLISTED;
       const gradeNumber = grades.find((g) => g.id === selectedGrade)?.grade_number ?? null;
+      const subjectMarks = chosen.map((s) => ({ subject_id: s.subject_id, current_percentage: clampMark(s.current), target_percentage: clampMark(s.target) }));
+      const nextYear = askGradeYear && gradeYear === 'next' && yearChoice ? yearChoice.next.year : null;
+      // Next year's grade is saved first and checked by the server (the same grade or one up), so a
+      // refused grade changes nothing. It also sets the current grade and subjects.
+      if (nextYear && gradeNumber) {
+        const { error: nextError } = await supabase.rpc('confirm_enrolment', { p_year: nextYear, p_grade: gradeNumber, p_passed: null, p_source: 'profile', p_subjects: subjectMarks });
+        if (nextError && !isMissingSchema(nextError)) { setError(`We couldn't save your grade for ${nextYear}. (${nextError.message})`); return; }
+      }
       const { data: updated, error: studentError } = await supabase.from('students').update({
         full_name: name.trim(),
         school_id: listed ? schoolChoice : null,
@@ -170,11 +190,12 @@ export default function EditProfilePage() {
         if (deleteError) throw deleteError;
       }
 
-      // Keep this school year's enrolment in step. Only an existing row is updated, so editing the
-      // profile never stands in for the start-of-year "Did you pass?" question (decision 0039).
+      // Keep this school year's enrolment in step. Only an existing row is updated (or a next-year
+      // answer replaced), so editing the profile never stands in for the start-of-year "Did you
+      // pass?" question (decision 0039).
       const year = schoolYear()?.year;
-      const { data: enrolment } = year ? await supabase.from('enrolments').select('academic_year').eq('student_id', student.id).eq('academic_year', year).not('confirmed_at', 'is', null).maybeSingle() : { data: null };
-      if (year && enrolment && gradeNumber) {
+      const { data: enrolment } = year && !nextYear ? await supabase.from('enrolments').select('academic_year').eq('student_id', student.id).eq('academic_year', year).not('confirmed_at', 'is', null).maybeSingle() : { data: null };
+      if (year && !nextYear && (enrolment || hasNextYear) && gradeNumber) {
         const { error: enrolError } = await supabase.rpc('confirm_enrolment', { p_year: year, p_grade: gradeNumber, p_passed: null, p_source: 'profile', p_subjects: rows.map((r) => ({ subject_id: r.subject_id, current_percentage: r.current_percentage, target_percentage: r.target_percentage })) });
         if (enrolError && !isMissingSchema(enrolError)) console.error('Enrolment update failed', enrolError);
       }
@@ -212,6 +233,7 @@ export default function EditProfilePage() {
               <option value="">Choose grade</option>
               {grades.map((grade) => <option key={grade.id} value={grade.id}>Grade {grade.grade_number}</option>)}
             </SelectField>
+            {askGradeYear && yearChoice && <GradeYearField id="edit-grade-year" choice={yearChoice} value={gradeYear} onChange={(value) => { setGradeYear(value); setError(''); }} />}
             <SelectField id="edit-school" label="School" value={schoolChoice} onChange={(e) => {
               const value = e.target.value;
               setSchoolChoice(value);

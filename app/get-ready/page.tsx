@@ -7,8 +7,9 @@ import { FestivePlanView } from '@/components/FestivePlan';
 import { EmptyState, PageHeader } from '@/components/ui';
 import { supabase } from '@/lib/supabase';
 import { loadFestivePlan, readFestivePrefs, writeFestivePrefs, type FestivePlan } from '@/lib/festive-plan';
-import { SCHOOL_HOLIDAYS, yearEndExamsDone } from '@/lib/school-calendar';
-import { festiveBreak } from '@/lib/school-progress';
+import { SCHOOL_HOLIDAYS, schoolYear, yearEndExamsDone } from '@/lib/school-calendar';
+import { festiveBreak, gradeInSchoolYear } from '@/lib/school-progress';
+import { loadEnrolmentYears } from '@/lib/enrolment-history';
 
 export default function GetReadyPage() {
   const router = useRouter();
@@ -29,7 +30,9 @@ export default function GetReadyPage() {
       const ready = await fetch('/api/report-prompt', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
       setEnabled(ready?.enabled === true);
       setPrefs(readFestivePrefs(data.id));
-      setStudent({ id: data.id, grade: grades?.grade_number ?? data.grade ?? null });
+      // The grade being finished this school year (none for a learner who signed up for next year's grade).
+      const enrolments = await loadEnrolmentYears(supabase, data.id);
+      setStudent({ id: data.id, grade: gradeInSchoolYear(enrolments, schoolYear()?.year, grades?.grade_number ?? data.grade ?? null) });
     };
     void load();
   }, [router]);

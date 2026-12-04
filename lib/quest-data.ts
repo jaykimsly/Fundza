@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabase';
-import { currentStreak, dayKey, levelFromXp, practiceDays, xpFromAttempts, type QuizAttempt } from '@/lib/quest';
+import { collectPages, currentStreak, levelFromXp, practiceDays, xpFromAttempts, type QuizAttempt } from '@/lib/quest';
+import { saDay } from '@/lib/quest';
 
 export type QuestStats = {
   attempts: QuizAttempt[];
@@ -20,19 +21,25 @@ export function questStatsFrom(attempts: QuizAttempt[], today = new Date()): Que
     xp,
     level: levelFromXp(xp),
     streak: currentStreak(days, today),
-    questionsToday: attempts.filter((a) => a.completed_at && dayKey(new Date(a.completed_at)) === dayKey(today)).reduce((sum, a) => sum + Number(a.total_questions || 0), 0),
+    questionsToday: attempts.filter((a) => a.completed_at && saDay(a.completed_at) === saDay(today)).reduce((sum, a) => sum + Number(a.total_questions || 0), 0),
     quizzesCompleted: attempts.filter((a) => a.completed_at).length,
   };
 }
 
-/** Loads a learner's practice history and derives XP, level and streak. */
-export async function loadQuestStats(studentId: string): Promise<QuestStats> {
-  const { data, error } = await supabase
+/** All of a learner's quiz attempts, newest first (id breaks ties so pages never overlap). */
+export async function loadAllAttempts(studentId: string): Promise<QuizAttempt[]> {
+  const { rows, error } = await collectPages<QuizAttempt>((from, to) => supabase
     .from('quiz_attempts')
     .select('score, total_questions, completed_at')
     .eq('student_id', studentId)
     .order('completed_at', { ascending: false })
-    .limit(500);
+    .order('id', { ascending: false })
+    .range(from, to));
   if (error) console.error('Could not load practice history', error);
-  return questStatsFrom((data as QuizAttempt[]) || []);
+  return rows;
+}
+
+/** Loads a learner's practice history and derives XP, level and streak. */
+export async function loadQuestStats(studentId: string): Promise<QuestStats> {
+  return questStatsFrom(await loadAllAttempts(studentId));
 }

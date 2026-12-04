@@ -4,15 +4,21 @@ import AppIcon from '@/components/AppIcon';
 import { Button } from '@/components/ui';
 import type { FestivePlan } from '@/lib/festive-plan';
 import { formatDay, formatShortDay } from '@/lib/school-calendar';
+import { festiveStanding } from '@/lib/school-progress';
 
-/** Home-page card for the festive plan (Grades 10-11 after year-end exams or in the year-end break). */
-export function FestiveCard({ grade, breakEnd }: { grade: number; breakEnd: string }) {
+/**
+ * Home-page card for the festive plan (Grades 10-11 after year-end exams or in the year-end break).
+ * Follows the learner's "repeating" switch from the plan page.
+ */
+export function FestiveCard({ grade, breakEnd, repeating = false }: { grade: number; breakEnd: string; repeating?: boolean }) {
   return (
     <section className="fd-year-banner fd-year-banner-festive" aria-labelledby="festive-card-title">
       <span className="fd-year-banner-icon" aria-hidden="true"><AppIcon name="sun" size={20} /></span>
       <div className="fd-year-banner-text">
-        <h2 id="festive-card-title">Get ready for Grade {grade + 1}</h2>
-        <p>A short holiday plan: next year&apos;s Term 1 topics and the gaps from your report, spread over the holidays until {formatShortDay(breakEnd)}.</p>
+        <h2 id="festive-card-title">{repeating ? `Your Grade ${grade} catch-up plan` : `Get ready for Grade ${grade + 1}`}</h2>
+        <p>{repeating
+          ? `A short holiday plan: your weakest Grade ${grade} topics and the gaps from your report, spread over the holidays until ${formatShortDay(breakEnd)}.`
+          : `A short holiday plan: next year's Term 1 topics and the gaps from your report, spread over the holidays until ${formatShortDay(breakEnd)}.`}</p>
       </div>
       <div className="fd-year-banner-actions">
         <Button href="/get-ready" size="sm">See my holiday plan</Button>
@@ -30,18 +36,13 @@ export function FestivePlanView({
 }) {
   const ready = plan.subjects.filter((s) => s.topics.length);
   const empty = plan.subjects.filter((s) => !s.topics.length);
+  const standing = festiveStanding({ grade: plan.grade, repeating: plan.repeating, result: plan.reportResult });
   return (
     <div className="fd-festive">
-      {!plan.passShown && (
+      {standing && (
         <div className="fd-callout fd-festive-assume">
-          <p>
-            {plan.repeating
-              ? <>This plan is for repeating <strong>Grade {plan.grade}</strong>: your weakest Grade {plan.grade} topics first. </>
-              : <>This plan assumes you pass to <strong>Grade {plan.targetGrade}</strong>. Your Term 4 report will confirm it. </>}
-          </p>
-          <Button variant="secondary" size="sm" onClick={() => onRepeating(!plan.repeating)}>
-            {plan.repeating ? `Plan for Grade ${plan.grade + 1} instead` : `I'm repeating Grade ${plan.grade}`}
-          </Button>
+          <p>{standing.message}</p>
+          <Button variant={standing.primary ? 'primary' : 'secondary'} size="sm" onClick={() => onRepeating(!plan.repeating)}>{standing.action}</Button>
         </div>
       )}
 

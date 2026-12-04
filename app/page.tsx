@@ -8,14 +8,16 @@ import AppIcon from '@/components/AppIcon';
 import AppLoader from '@/components/AppLoader';
 import { Avatar, ProgressBar, StatTile } from '@/components/ui';
 import type { ExamDates } from '@/lib/exam-dates';
-import { practisedToday, type QuizAttempt } from '@/lib/quest';
-import { questStatsFrom } from '@/lib/quest-data';
+import { dayKey, practisedToday, type QuizAttempt } from '@/lib/quest';
+import { loadAllAttempts, questStatsFrom } from '@/lib/quest-data';
 import { loadEnrolmentYears, type EnrolmentYear } from '@/lib/enrolment-history';
+import { useToday } from '@/lib/use-today';
 import { FestiveCard } from '@/components/FestivePlan';
+import { readFestivePrefs } from '@/lib/festive-plan';
 import ReportBanner from '@/components/ReportBanner';
 import RolloverDialog from '@/components/RolloverDialog';
-import { SCHOOL_HOLIDAYS, calendarStatus, formatDay, formatShortDay, matricStage, yearEndExamsDone } from '@/lib/school-calendar';
-import { festiveBreak, type ReportPrompt } from '@/lib/school-progress';
+import { SCHOOL_HOLIDAYS, calendarStatus, formatDay, formatShortDay, matricStage, schoolYear, yearEndExamsDone, ownPapersDone, papersLeft as hasPapersLeft } from '@/lib/school-calendar';
+import { festiveBreak, gradeInSchoolYear, type ReportPrompt } from '@/lib/school-progress';
 
 type StudentProfile = {
   id: string;
@@ -49,6 +51,8 @@ export default function Dashboard() {
   const [schoolYearReady, setSchoolYearReady] = useState(false);
   const [reportAsk, setReportAsk] = useState<ReportPrompt | null>(null);
   const [enrolments, setEnrolments] = useState<EnrolmentYear[] | null>(null);
+  // The plan's "repeating" switch lives in this browser (decision 0040); the card follows it.
+  const [festiveRepeating, setFestiveRepeating] = useState(false);
 
   useEffect(() => {
     const load = async () => {
@@ -66,22 +70,17 @@ export default function Dashboard() {
       localStorage.setItem('fundza_student_id', student.id);
       localStorage.setItem('fundza_student', JSON.stringify(student));
       setProfile(student);
+      setFestiveRepeating(readFestivePrefs(student.id).repeating);
 
-      const [{ data: subjectRows }, { data: attemptRows }, { data: media }, enrolmentYears] = await Promise.all([
+      const [{ data: subjectRows }, attemptRows, { data: media }, enrolmentYears] = await Promise.all([
         supabase.from('student_subjects').select('id, current_percentage, target_percentage, priority, subjects_catalog(name, code, category, is_compulsory)').eq('student_id', student.id),
-        supabase.from('quiz_attempts').select('score, total_questions, completed_at').eq('student_id', student.id).order('completed_at', { ascending: false }).limit(500),
+        loadAllAttempts(student.id),
         supabase.from('student_profile_media').select('avatar_path').eq('student_id', student.id).maybeSingle(),
         loadEnrolmentYears(supabase, student.id),
       ]);
       setEnrolments(enrolmentYears);
       setSubjects((subjectRows as unknown as StudentSubject[]) || []);
-      // Exam windows and papers for this learner's grade, province and district.
-      void fetch('/api/exam-dates', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((d) => d && setExamDates(d)).catch(() => {});
-      void fetch('/api/report-prompt', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((d) => {
-        setSchoolYearReady(d?.enabled === true);
-        setReportAsk(d?.prompt ?? null);
-      }).catch(() => {});
-      setAttempts((attemptRows as QuizAttempt[]) || []);
+      setAttempts(attemptRows);
       if (media?.avatar_path) {
         const { data } = await supabase.storage.from('student-identity').createSignedUrl(media.avatar_path, 3600);
         if (data?.signedUrl) setAvatarUrl(data.signedUrl);
@@ -91,7 +90,20 @@ export default function Dashboard() {
     void load();
   }, [router]);
 
-  const today = useMemo(() => new Date(), []);
+  // Moves on at midnight, so a page left open overnight shows the new day's missions and streak.
+  const today = useToday();
+  const day = dayKey(today);
+
+  // Term week, exam papers and the report prompt are the server's view of the day: read them again
+  // when the day changes (closing day switches the report asked for; 13 Jan starts Term 1).
+  useEffect(() => {
+    // Exam windows and papers for this learner's grade, province and district.
+    void fetch('/api/exam-dates', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((d) => d && setExamDates(d)).catch(() => {});
+    void fetch('/api/report-prompt', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((d) => {
+      setSchoolYearReady(d?.enabled === true);
+      setReportAsk(d?.prompt ?? null);
+    }).catch(() => {});
+  }, [day]);
   const { days, xp, level, streak, questionsToday } = useMemo(() => questStatsFrom(attempts, today), [attempts, today]);
 
   const marked = subjects.filter((s) => Number(s.current_percentage || 0) > 0);
@@ -106,15 +118,18 @@ export default function Dashboard() {
   const term = examDates?.term ?? null;
   const myPapers = (examDates?.papers || []).filter((p) => p.mine);
   // Papers are upcoming only, so exam mode ends after the learner's last paper even while Term 4 runs on.
-  const papersLeft = subjects.length ? myPapers.length > 0 : (examDates?.papers.length ?? 0) > 0;
+  const papersLeft = hasPapersLeft(examDates);
   // A matric who has finished writing waits for results; no term work or exam prep applies.
-  const matric = matricStage(grade, { joinedAt: profile?.created_at, enrolments, papersDone: term?.phase === 'final_exams' && !papersLeft });
+  // AppShell uses the same ownPapersDone, so the app bar agrees (B7).
+  const matric = matricStage(grade, { today, joinedAt: profile?.created_at, enrolments, papersDone: ownPapersDone(examDates) });
   const examMode = !matric && term?.phase === 'final_exams' && papersLeft;
   const termLabel = term?.phase === 'final_exams' && !papersLeft ? 'NSC exams finished' : term?.label;
   // Holidays and finished year-end exams are not a normal teaching week.
   const calendar = calendarStatus(grade, today);
   // Grades 10-11 after year-end exams or in the year-end break: the "Get ready for Grade N+1" plan.
-  const festive = festiveBreak({ grade, examsDone: yearEndExamsDone(grade, today), today, holidays: SCHOOL_HOLIDAYS });
+  // The grade being finished this school year: none for a learner who signed up for next year's grade.
+  const festiveGrade = gradeInSchoolYear(enrolments, schoolYear(today)?.year, grade);
+  const festive = festiveBreak({ grade: festiveGrade, examsDone: yearEndExamsDone(festiveGrade, today), today, holidays: SCHOOL_HOLIDAYS });
   const nextPaper = myPapers[0];
   const paperDate = (iso: string) => formatShortDay(iso, { weekday: true });
 
@@ -136,6 +151,22 @@ export default function Dashboard() {
     {
       title: 'Know your options if a result disappoints',
       sub: `Re-marks until ${formatDay(matric.remarkClose)} · rewrites in May/June`,
+      href: '/profile#rewrites',
+      xp: 0,
+      done: false,
+    },
+    optionalPractice,
+  ] : matric.stage === 'finished' ? [
+    {
+      title: 'Add your NSC results if you haven\u2019t yet',
+      sub: 'Your statement of results gives your final APS',
+      href: '/upload',
+      xp: 80,
+      done: false,
+    },
+    {
+      title: 'Plan a rewrite if a subject needs one',
+      sub: 'Supplementary exams are in May/June · register with your school or district',
       href: '/profile#rewrites',
       xp: 0,
       done: false,
@@ -214,7 +245,7 @@ export default function Dashboard() {
         <div>
           <p className="fd-section-label">Grade {grade ?? '–'}{schoolName ? ` · ${schoolName}` : ''}</p>
           <h1>Welcome back, {firstName}</h1>
-          <p>{matric ? `NSC ${matric.examYear} finished. ${matric.stage === 'results_pending' ? 'Here\u2019s what to do while you wait.' : 'Your results are out.'}` : <>{calendar ? `${calendar.sentence}. ` : term ? `Term ${term.term}, week ${term.week} · ${termLabel}. ` : ''}Here&apos;s your mission for today.</>}</p>
+          <p>{matric ? (matric.stage === 'finished' ? `NSC ${matric.examYear} completed. Here\u2019s what\u2019s next.` : `NSC ${matric.examYear} finished. ${matric.stage === 'results_pending' ? 'Here\u2019s what to do while you wait.' : 'Your results are out.'}`) : <>{calendar ? `${calendar.sentence}. ` : term ? `Term ${term.term}, week ${term.week} · ${termLabel}. ` : ''}Here&apos;s your mission for today.</>}</p>
         </div>
       </header>
 
@@ -222,15 +253,15 @@ export default function Dashboard() {
 
       <div className="fd-home-grid">
         <div className="fd-home-main">
-          {schoolYearReady && reportAsk && <ReportBanner initialPrompt={reportAsk} />}
-          {schoolYearReady && festive && grade && <FestiveCard grade={grade} breakEnd={festive.end_date} />}
+          {schoolYearReady && reportAsk && <ReportBanner key={`${reportAsk.academicYear}-t${reportAsk.term}`} initialPrompt={reportAsk} />}
+          {schoolYearReady && festive && festiveGrade && <FestiveCard grade={festiveGrade} breakEnd={festive.end_date} repeating={festiveRepeating} />}
           <section className="fd-mission" aria-labelledby="mission-title">
             <div className="fd-mission-top">
               <span className="fd-mission-tag"><AppIcon name="target" size={14} /> Today&apos;s mission</span>
               <span className="fd-mission-tag"><AppIcon name="bolt" size={14} /> {quests.reduce((s, q) => s + q.xp, 0)} XP available</span>
             </div>
-            <h2 id="mission-title">{matric ? (matric.stage === 'results_pending' ? `You've finished writing. Results come out on ${formatDay(matric.released)}.` : 'Your NSC results are out.') : examMode ? (bosses[0]?.status === 'live' ? `Final exams: ${bosses[0].days} days to go. Stay sharp.` : 'Exam season. Stay sharp.') : focusName ? `Close the gap in ${focusName}.` : 'Start your first study streak.'}</h2>
-            <p>{matric ? (matric.stage === 'results_pending' ? `${matric.daysToResults} day${matric.daysToResults === 1 ? '' : 's'} to go${matric.verified ? '' : ' (date not yet confirmed by the DBE)'}. While you wait, check your APS and know your options.` : `Add them to see your final APS, and decide on re-marks before ${formatDay(matric.remarkClose)}.`) : 'Finish all three quests to earn your XP and keep your streak alive.'}</p>
+            <h2 id="mission-title">{matric ? (matric.stage === 'results_pending' ? `You've finished writing. Results come out on ${formatDay(matric.released)}.` : matric.stage === 'finished' ? 'You\u2019ve finished matric.' : 'Your NSC results are out.') : examMode ? (bosses[0]?.status === 'live' ? `Final exams: ${bosses[0].days} days to go. Stay sharp.` : 'Exam season. Stay sharp.') : focusName ? `Close the gap in ${focusName}.` : 'Start your first study streak.'}</h2>
+            <p>{matric ? (matric.stage === 'results_pending' ? `${matric.daysToResults} day${matric.daysToResults === 1 ? '' : 's'} to go${matric.verified ? '' : ' (date not yet confirmed by the DBE)'}. While you wait, check your APS and know your options.` : matric.stage === 'finished' ? 'Your NSC results are your final school marks. Practice stays open if you are preparing to rewrite a subject.' : `Add them to see your final APS, and decide on re-marks before ${formatDay(matric.remarkClose)}.`) : 'Finish all three quests to earn your XP and keep your streak alive.'}</p>
             <div className="fd-mquest-list">
               {quests.map((q) => (
                 <Link key={q.title} href={q.href} className={`fd-mquest${q.done ? ' is-done' : ''}`}>
