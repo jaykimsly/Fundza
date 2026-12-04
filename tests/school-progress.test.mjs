@@ -437,3 +437,30 @@ test('alerts and snoozes close out-of-date report alerts; the old upload-only cl
   assert.match(await readSource('app/api/alerts/route.ts'), /closeStaleReportAlerts\(supabase, learner\.studentId, report\)/);
   assert.match(await readSource('app/api/report-prompt/route.ts'), /closeStaleReportAlerts\(supabase, learner\.studentId, \{ enabled, prompt: snoozed/);
 });
+
+// --- Uploads without academic_year are filed like the backfill (B12) ------------------------
+
+test('a job without academic_year counts under the same year the migration backfill gives it', () => {
+  const g10 = [enrolled(2026, 10)];
+  // A 2026 Term 4 report uploaded on 20 Jan 2027 (Term 1) before the migration: last year's report.
+  const t4 = [{ term: 'Term 4', academic_year: null, created_at: '2027-01-20T08:00:00Z' }];
+  assert.equal(reportPrompt({ currentGrade: 10, enrolments: g10, uploads: t4, today: day('2027-01-25'), years, terms }), null);
+  // Labelled "Final Exam", uploaded on closing day: this year's.
+  const fin = [{ term: 'Final Exam', academic_year: null, created_at: '2026-12-09T15:00:00Z' }];
+  assert.equal(reportPrompt({ currentGrade: 10, enrolments: g10, uploads: fin, today: day('2026-12-10'), years, terms }), null);
+});
+
+test('before the first seeded year a January-March Term 4 report is last year\'s, as in the SQL backfill', () => {
+  assert.equal(reportAcademicYear('Term 4', day('2022-02-10'), years, terms), 2021);
+  assert.equal(reportAcademicYear('Final Exam', day('2022-03-31'), years, terms), 2021);
+  assert.equal(reportAcademicYear('Term 4', day('2022-11-10'), years, terms), 2022);
+  assert.equal(reportAcademicYear('Term 2', day('2022-02-10'), years, terms), 2022);
+});
+
+test('the migration backfills analysis_jobs.academic_year with the same rule', async () => {
+  const sql = await readSource('supabase/migrations/20261203130000_enrolments_and_report_prompts.sql');
+  assert.match(sql, /update public\.analysis_jobs j\s+set academic_year = case/);
+  assert.match(sql, /when t1\.end_date is not null and d\.day <= t1\.end_date then y\.year - 1/);
+  assert.match(sql, /extract\(month from d\.day\) <= 3 then 1/);
+  assert.match(sql, /created_at at time zone 'Africa\/Johannesburg'/);
+});
