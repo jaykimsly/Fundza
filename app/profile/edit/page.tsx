@@ -11,7 +11,7 @@ import { Badge, Button, FormError, PageHeader, Panel, SelectField, TextField } f
 import { supabase } from '@/lib/supabase';
 import type { Grade, School, SubjectCatalog } from '@/types';
 import { gradeYearChoice, schoolYear } from '@/lib/school-calendar';
-import { MIN_SUBJECTS } from '@/lib/school-progress';
+import { MIN_SUBJECTS, gradeYearErrorMessage } from '@/lib/school-progress';
 import { isMissingSchema } from '@/lib/schema-guard';
 
 const PROVINCES = ['Eastern Cape', 'Free State', 'Gauteng', 'KwaZulu-Natal', 'Limpopo', 'Mpumalanga', 'North West', 'Northern Cape', 'Western Cape'];
@@ -157,7 +157,7 @@ export default function EditProfilePage() {
       // refused grade changes nothing. It also sets the current grade and subjects.
       if (nextYear && gradeNumber) {
         const { error: nextError } = await supabase.rpc('confirm_enrolment', { p_year: nextYear, p_grade: gradeNumber, p_passed: null, p_source: 'profile', p_subjects: subjectMarks });
-        if (nextError && !isMissingSchema(nextError)) { setError(`We couldn't save your grade for ${nextYear}. (${nextError.message})`); return; }
+        if (nextError && !isMissingSchema(nextError)) { console.error('Next-year enrolment failed', nextError); setError(gradeYearErrorMessage(nextError, nextYear, gradeNumber)); return; }
       }
       const { data: updated, error: studentError } = await supabase.from('students').update({
         full_name: name.trim(),

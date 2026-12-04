@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { ACADEMIC_YEARS, SCHOOL_HOLIDAYS, PUBLIC_HOLIDAYS, TERMS } from '../lib/school-calendar.ts';
 import {
   rolloverPrompt, carryOverSubjects, reportPrompt, reportAcademicYear, reportShowsPass, snoozeUntil,
-  festiveBreak, holidayStudyDays, spreadSessions, festiveSessions, MIN_SUBJECTS, rolloverErrorMessage, gradeInSchoolYear,
+  festiveBreak, holidayStudyDays, spreadSessions, festiveSessions, MIN_SUBJECTS, rolloverErrorMessage, gradeYearErrorMessage, gradeInSchoolYear,
 } from '../lib/school-progress.ts';
 import { gradeYearChoice, signUpSchoolYear } from '../lib/school-calendar.ts';
 
@@ -253,7 +253,7 @@ async function latestDefinition(name) {
   return body;
 }
 
-// Migrations already applied to production (2026-12-03). Supabase never re-runs an applied file,
+// Migrations already applied to production (2026-12-03 and 2026-12-04). Supabase never re-runs an applied file,
 // so an edit here would silently never reach production: change behaviour in a new migration.
 const APPLIED_MIGRATIONS = {
   '20260908213300_remote_baseline.sql': 'e288676ada3b05a9',
@@ -268,6 +268,11 @@ const APPLIED_MIGRATIONS = {
   '20261109120700_assessment_calendar_rewrites_alerts.sql': '10b7763ee5ce33ee',
   '20261203120000_school_year_calendar.sql': '3aff5689871f7c8d',
   '20261203130000_enrolments_and_report_prompts.sql': '402ce25e6f5727c1',
+  '20261203140000_school_calendar_2024_2025.sql': 'f32bf7684157dc1a',
+  '20261203150000_confirm_enrolment_next_year.sql': '1e7f75d6c1421710',
+  '20261203155000_enrolment_backfill_active_year.sql': '64e6d03b11f14702',
+  '20261203160000_rollover_change_answer.sql': '2a4a134b82e9756a',
+  '20261203170000_rollover_missed_years.sql': '6e37b58461529aab',
 };
 
 test('migrations already applied to production are never edited', async () => {
@@ -485,4 +490,21 @@ test('the migration backfills analysis_jobs.academic_year with the same rule', a
   assert.match(sql, /when t1\.end_date is not null and d\.day <= t1\.end_date then y\.year - 1/);
   assert.match(sql, /extract\(month from d\.day\) <= 3 then 1/);
   assert.match(sql, /created_at at time zone 'Africa\/Johannesburg'/);
+});
+
+test('a profile save keeps a backfilled enrolment marked backfill', async () => {
+  const body = await latestDefinition('confirm_enrolment');
+  assert.match(body, /source = case when excluded\.source = 'profile' and enrolments\.source = 'backfill' then enrolments\.source else excluded\.source end/);
+  assert.doesNotMatch(body, /confirmed_at = now\(\), source = excluded\.source/);
+});
+
+test('saving next year\'s grade in the profile never shows the database message', async () => {
+  const db = (message) => ({ message, code: '22023' });
+  assert.equal(gradeYearErrorMessage(db('Grade 12 does not follow from Grade 10'), 2027, 12), 'For 2027, choose Grade 10 or Grade 11.');
+  assert.match(gradeYearErrorMessage(db('Next school year can only be chosen from Term 4'), 2027, 11), /can't choose your grade for 2027 yet/);
+  assert.equal(gradeYearErrorMessage(db('Choose at least 6 subjects'), 2027, 11), `Choose at least ${MIN_SUBJECTS} subjects.`);
+  assert.match(gradeYearErrorMessage(db('A subject is not offered in Grade 11'), 2027, 11), /isn't offered in Grade 11/);
+  assert.equal(gradeYearErrorMessage(db('duplicate key value violates unique constraint "enrolments_pkey"'), 2027, 11), "We couldn't save your grade for 2027. Try again.");
+  assert.equal(gradeYearErrorMessage(null, 2027), "We couldn't save your grade for 2027. Try again.");
+  assert.doesNotMatch(await readSource('app/profile/edit/page.tsx'), /nextError\.message/);
 });
