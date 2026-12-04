@@ -178,3 +178,22 @@ test('practice days and "today" are South African days in a UTC or SAST process 
     process.env.TZ = before;
   }
 });
+
+// --- Small items (B16) -----------------------------------------------------------------------
+
+test('only completed quizzes earn XP', () => {
+  const done = { score: 7, total_questions: 10, completed_at: '2026-12-03T15:00:00Z' };
+  const halfway = { score: 4, total_questions: 10, completed_at: null };
+  assert.equal(xpFromAttempts([done]), 90);
+  assert.equal(xpFromAttempts([halfway]), 0);
+  assert.equal(xpFromAttempts([done, halfway]), 90);
+});
+
+test('the app bar shows no label until the grade (and a matric\'s own papers) are known', () => {
+  const shell = readFileSync(new URL('../components/AppShell.tsx', import.meta.url), 'utf8');
+  assert.match(shell, /useState<[^>]*\| null \| undefined>\(undefined\)/);
+  assert.match(shell, /const loadingLabel = learner === undefined \|\| \(examTerm && ownPapers\?\.day !== day\);/);
+  assert.match(shell, /const termLabel = loadingLabel \? ''/);
+  assert.match(shell, /setLearner\(null\);/, 'no profile: stop loading');
+  assert.match(shell, /\.catch\(\(\) => \{ if \(!cancelled\) setOwnPapers\(\{ day, done: false \}\); \}\)/, 'a failed read still ends loading');
+});
