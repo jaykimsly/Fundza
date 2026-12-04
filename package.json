@@ -8,7 +8,11 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "node --test tests/**/*.test.mjs"
+    "test": "node --test tests/**/*.test.mjs",
+    "test:journey": "node tests/journey/test-all.mjs",
+    "journey:simulate": "node --disable-warning=ExperimentalWarning --import ./tests/journey/harness/register.mjs tests/journey/run.mjs",
+    "journey:db": "bash tests/journey/db/setup.sh",
+    "journey:screens": "node --disable-warning=ExperimentalWarning --import ./tests/journey/harness/register.mjs tests/journey/ui/screens.mjs"
   },
   "dependencies": {
     "@google/genai": "2.18.0",

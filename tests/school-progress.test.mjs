@@ -21,9 +21,23 @@ test('rollover: not asked before learners_start of the new year', () => {
 test('rollover: Grade 10 and 11 are asked on learners_start when their latest year is earlier', () => {
   for (const grade of [10, 11]) {
     const p = rolloverPrompt({ enrolments: [enrolled(2026, grade)], currentGrade: grade, today: day('2027-01-13'), years });
-    assert.deepEqual(p, { year: 2027, fromGrade: grade, step: 'ask', toGrade: null, passed: null, verified: true });
+    assert.deepEqual(p, { year: 2027, fromGrade: grade, step: 'ask', toGrade: null, passed: null, verified: true, missed: false });
   }
   assert.equal(rolloverPrompt({ enrolments: [enrolled(2026, 10)], currentGrade: 10, today: day('2027-03-01'), years })?.step, 'ask');
+});
+
+test('rollover: a school year with no sign-in is asked about first, oldest first (B15)', () => {
+  // Grade 10 in 2025, no sign-in in 2026: "In 2026, did you pass to Grade 11?" before 2027's question.
+  const p = rolloverPrompt({ enrolments: [enrolled(2025, 10)], currentGrade: 10, today: day('2027-01-20'), years });
+  assert.deepEqual(p, { year: 2026, fromGrade: 10, step: 'ask', toGrade: null, passed: null, verified: true, missed: true });
+  const after = rolloverPrompt({ enrolments: [enrolled(2025, 10), enrolled(2026, 11, { passed: true })], currentGrade: 10, today: day('2027-01-20'), years });
+  assert.deepEqual([after.year, after.fromGrade, after.missed], [2027, 11, false]);
+  // No enrolment rows: the year they joined counts as their latest year.
+  assert.equal(rolloverPrompt({ enrolments: [], currentGrade: 10, joinedAt: '2025-03-01T08:00:00Z', today: day('2027-01-20'), years })?.year, 2026);
+  // Reaching Grade 12 in the missed year ends the rollover; the matric stages take over.
+  assert.equal(rolloverPrompt({ enrolments: [enrolled(2025, 11), enrolled(2026, 12, { passed: true })], currentGrade: 11, today: day('2027-01-20'), years }), null);
+  // Without the missed-year RPC (its migration not applied) the dialog asks for this year only, as before.
+  assert.deepEqual(rolloverPrompt({ enrolments: [enrolled(2025, 10)], currentGrade: 10, today: day('2027-01-20'), years, askMissedYears: false })?.year, 2027);
 });
 
 test('rollover: Grade 12 is never asked', () => {
@@ -403,6 +417,14 @@ test('the home festive card follows the repeating switch', async () => {
   const card = await readSource('components/FestivePlan.tsx');
   assert.match(card, /repeating \? `Your Grade \$\{grade\} catch-up plan`/);
   assert.match(await readSource('app/page.tsx'), /repeating=\{festiveRepeating\}/);
+});
+
+test('a Grade 12 never sees "Year-end exams done": writers get the matric stage, late joiners did not write (B14)', async () => {
+  const { calendarStatus, matricStage } = await import('../lib/school-calendar.ts');
+  const today = new Date('2026-12-03T10:00:00+02:00');
+  assert.equal(calendarStatus(12, today), null);
+  assert.equal(matricStage(12, { today, joinedAt: '2026-11-30T08:00:00Z' }), null, 'joined after the last paper');
+  assert.equal(matricStage(12, { today, joinedAt: '2026-08-17T08:00:00Z' })?.stage, 'results_pending', 'wrote it');
 });
 
 // --- Report alerts go read once they are out of date (B11) -----------------------------------

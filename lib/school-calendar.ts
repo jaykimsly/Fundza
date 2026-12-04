@@ -18,6 +18,9 @@
  * - 2026 calendar: DBE 2026 Calendar for Public Schools, Government Gazette 52177 (Notice 5901).
  * - 2027 calendar: DBE "Published 2027 School Calendar", Government Gazette 52178 (Notice 5902).
  * - Public holidays: Public Holidays Act 36 of 1994 (a Sunday holiday moves to the Monday).
+ *
+ * `today` is read from its local fields: browsers in South Africa, and on the server saWallClock()
+ * (lib/sa-time.ts).
  */
 
 export type Term = { year: number; term: 1 | 2 | 3 | 4; start: string; end: string };
@@ -77,6 +80,17 @@ export function currentTerm(today = new Date()): (Term & { week: number; weeks: 
   const start = toDate(term.start).getTime();
   const end = toDate(term.end).getTime();
   return { ...term, week: Math.floor((t - start) / (7 * DAY)) + 1, weeks: Math.ceil((end - start + DAY) / (7 * DAY)) };
+}
+
+/**
+ * The report term the uploader starts on when Fundza is not asking for one: the current term's, except
+ * in Term 4 before its last day, when the newest report a learner has is Term 3's (the Term 4 report
+ * comes on closing day). Outside a term, the final exam report.
+ */
+export function defaultUploadTerm(today = new Date()): string {
+  const term = currentTerm(today);
+  if (!term) return 'Final Exam';
+  return term.term === 4 && isoDay(today) < term.end ? 'Term 3' : `Term ${term.term}`;
 }
 
 export function nextTerm(today = new Date()): Term | null {
@@ -462,7 +476,10 @@ export type CalendarStatus = {
 /**
  * What a day is when it is not a normal teaching day for the grade, or null to show the term and
  * week. Order: public holiday, special school holiday, term break, year-end exams done. Grade 12
- * matric stages (matricStage) take priority over this and are applied by the caller.
+ * matric stages (matricStage) take priority over this and are applied by the caller. A Grade 12 who
+ * wrote the NSC always gets a matric stage after their papers, so "Year-end exams done" is never
+ * shown to Grade 12: the only ones left are learners who did not write it (an account made after the
+ * last paper, or next year's Grade 12), and they are treated as next year's matrics (B14).
  */
 export function calendarStatus(grade: number | null | undefined, today = new Date()): CalendarStatus | null {
   const status = rawCalendarStatus(grade, today);
@@ -488,7 +505,7 @@ function rawCalendarStatus(grade: number | null | undefined, today: Date): Calen
     };
   }
   const year = schoolYear(today);
-  const ended = yearEndWindowDone(grade, today, YEAR_END_WINDOWS);
+  const ended = grade === 12 ? null : yearEndWindowDone(grade, today, YEAR_END_WINDOWS);
   if (year && ended && startOfDay(today).getTime() <= toDate(year.learners_end).getTime()) {
     return {
       kind: 'exams_done',

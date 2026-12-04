@@ -330,6 +330,14 @@ test('short dates have no leading zero', () => {
   assert.equal(formatRange('2026-11-02', '2026-11-27'), '2 Nov – 27 Nov 2026');
 });
 
+test('the uploader starts on Term 3 during Term 4 and on Term 4 on closing day (B16)', async () => {
+  const { defaultUploadTerm } = await import('../lib/school-calendar.ts');
+  assert.equal(defaultUploadTerm(day('2026-10-20')), 'Term 3');
+  assert.equal(defaultUploadTerm(day('2026-12-09')), 'Term 4');
+  assert.equal(defaultUploadTerm(day('2026-08-03')), 'Term 3');
+  assert.equal(defaultUploadTerm(day('2026-12-15')), 'Final Exam');
+});
+
 // --- Exams-done label follows the exam window's verification (B10) ---------------------------
 
 test('Grades 10-11: "Year-end exams done" is provisional while their exam window is unverified', () => {
@@ -340,11 +348,8 @@ test('Grades 10-11: "Year-end exams done" is provisional while their exam window
   assert.equal(s.sentence, 'Year-end exams done · school closes 9 December (provisional)');
 });
 
-test('Grade 12: the verified NSC window and verified 2026 year give a plain label', () => {
-  const s = calendarStatus(12, day('2026-12-03'));
-  assert.equal(s.kind, 'exams_done');
-  assert.equal(s.verified, true);
-  assert.equal(s.label, 'Year-end exams done · school closes 9 Dec');
+test('Grade 12: no "Year-end exams done" label; writers get the matric stage instead (B14)', () => {
+  assert.equal(calendarStatus(12, day('2026-12-03')), null);
 });
 
 test('yearEndWindowDone returns the window that ended, or null', async () => {
