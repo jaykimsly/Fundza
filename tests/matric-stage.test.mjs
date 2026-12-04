@@ -84,7 +84,7 @@ test('a matric whose own last paper was 20 Nov waits for results from 21 Nov (TC
 test('the app bar and the home page both take papersDone from ownPapersDone', async () => {
   const shell = await readFile('components/AppShell.tsx', 'utf8');
   const home = await readFile('app/page.tsx', 'utf8');
-  assert.match(shell, /done: ownPapersDone\(d\)/);
+  assert.match(shell, /done: (!!d && )?ownPapersDone\(d\)/);
   assert.match(shell, /matricStage\(learner\?\.grade, \{[^}]*papersDone[^}]*\}\)/);
   assert.match(home, /papersDone: ownPapersDone\(examDates\)/);
 });
